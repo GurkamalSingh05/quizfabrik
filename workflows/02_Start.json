@@ -1,0 +1,78 @@
+{
+  "id": "Quiz02",
+  "name": "Quiz · 02 Start",
+  "active": false,
+  "nodes": [
+    {
+      "id": "5f03b5c2-88ff-5920-bcc9-250326bf4736",
+      "name": "Hvert minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "c2ea5c24-110b-56cc-94c7-af7e2ed2ef40",
+      "name": "Manuel test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "id": "3f59a1db-3b0f-51d7-80f9-5002f5c993ae",
+      "name": "02 Start",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\nif((await call({op:'result'})).id) return output('Optaget')\nconst open=await issues()\nif(open.some(i=>state(i)==='Building')) return output('Kontrollér igangværende opgave')\nfor(const i of open.reverse()){\n  if(state(i)!=='Approved') continue\n  const thread=await comments(i)\n  const spec=thread.findLast(c=>c.body.startsWith(marker+'spec')&&c.author_association==='OWNER')\n  if(!spec) continue\n  const answers=thread.filter(c=>c.id>spec.id&&(human(c)||c.body.startsWith(marker+'question')))\n  await move(i,'Building')\n  try{\n    await call({op:'start',number:i.number,spec:[i.title,i.body,spec.body,...answers.map(c=>c.body)].join('\\n')})\n  }catch(e){\n    if((await call({op:'result'})).number!==i.number) await move({...i,labels:[{name:'Building'}]},'Stuck')\n    throw e\n  }\n  return output('Startet #'+i.number)\n}\nreturn output('Kø tom')\n"
+      },
+      "position": [
+        320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Hvert minut": {
+      "main": [
+        [
+          {
+            "node": "02 Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manuel test": {
+      "main": [
+        [
+          {
+            "node": "02 Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

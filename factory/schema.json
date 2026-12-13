@@ -1,0 +1,1 @@
+{"type":"object","properties":{"status":{"type":"string","enum":["done","question","stuck"]},"message":{"type":"string"}},"required":["status","message"],"additionalProperties":false}

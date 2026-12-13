@@ -1,0 +1,78 @@
+{
+  "id": "Quiz04",
+  "name": "Quiz · 04 QA",
+  "active": false,
+  "nodes": [
+    {
+      "id": "4f62bef6-0392-54c0-b92d-35127132a05f",
+      "name": "Hvert minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "9ee67b19-991c-5d00-bcb7-4d159aae0553",
+      "name": "Manuel test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "id": "18dd32c3-48ef-53ac-9d24-67311ef25698",
+      "name": "04 QA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\nconst prs=await api('pulls?state=all&per_page=100&sort=updated')\nfor(const i of await issues('all')){\n  const s=state(i)\n  if(!states.includes(s)||s==='Done') continue\n  const pr=prs.find(p=>p.head.ref==='issue-'+i.number&&p.head.repo?.full_name===p.base.repo.full_name)\n  if(i.state==='closed'||pr?.merged_at) await move(i,'Done')\n  else if(pr?.state==='open'&&s==='Building'&&!(await call({op:'result'})).id) await move(i,'Your QA')\n}\nreturn output('QA kontrolleret')\n"
+      },
+      "position": [
+        320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Hvert minut": {
+      "main": [
+        [
+          {
+            "node": "04 QA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manuel test": {
+      "main": [
+        [
+          {
+            "node": "04 QA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "id": "Quiz03",
+  "name": "Quiz · 03 Resultat",
+  "active": false,
+  "nodes": [
+    {
+      "id": "e5dcbe9a-b543-5c02-a926-11ad16309113",
+      "name": "Hvert minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0d906086-eedd-5c3c-9ee3-d9e734b5b5af",
+      "name": "Manuel test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "id": "e45b9223-d601-54c2-b2c1-8d18f00b7ed0",
+      "name": "03 Resultat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\nconst job=await call({op:'result'})\nif(!job.id||job.status==='running') return output('Intet resultat')\nconst i=await api('issues/'+job.number)\nif(i.state==='open'&&state(i)==='Building'){\n  if(job.status==='done'){\n    const branch='issue-'+i.number\n    const prs=await api('pulls?state=open&per_page=100')\n    const body='Closes #'+i.number+'\\n\\n### Codex rapporterer\\n'+job.message+'\\n\\nKør selv test før merge.'\n    const existing=prs.find(p=>p.head.ref===branch&&p.head.repo?.full_name===p.base.repo.full_name)\n    if(existing) await post(existing,marker+'update -->\\n'+body)\n    else await api('pulls',{head:branch,base:'main',title:i.title,body,draft:true})\n    await move(i,'Your QA')\n  }else{\n    const tag=marker+job.status+' '+job.id+' -->'\n    if(!(await comments(i)).some(c=>c.body.startsWith(tag))) await post(i,tag+'\\n'+job.message)\n    await move(i,job.status==='question'?'Waiting for you':'Stuck')\n  }\n}\nawait call({op:'ack',id:job.id})\nreturn output(job.status)\n"
+      },
+      "position": [
+        320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Hvert minut": {
+      "main": [
+        [
+          {
+            "node": "03 Resultat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manuel test": {
+      "main": [
+        [
+          {
+            "node": "03 Resultat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

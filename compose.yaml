@@ -1,0 +1,16 @@
+services:
+  n8n:
+    image: n8nio/n8n@sha256:9a233a6b05e1265c17b6969e4e8514529981cb2b9711c8b8e3d5be2b6b44eb03
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      FACTORY_KEY: ${FACTORY_KEY:?Missing key}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      GENERIC_TIMEZONE: Europe/Copenhagen
+    volumes:
+      - data:/home/node/.n8n
+      - ./workflows:/imports:ro
+      - ./.runtime/checks:/checks:ro
+volumes:
+  data:

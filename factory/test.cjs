@@ -1,0 +1,61 @@
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor
+const flows=fs.readdirSync('workflows').sort().map(f=>new AsyncFunction('$env',JSON.parse(fs.readFileSync('workflows/'+f)).nodes[2].parameters.jsCode))
+const owner={author_association:'OWNER'}
+const issue={...owner,number:1,title:'Vis ét spørgsmål',body:'Vis et spørgsmål med tre svarmuligheder.',state:'open',labels:[{name:'Ideas'}]}
+const thread=[],prs=[]
+let job={}
+async function httpRequest({body,url}){
+ if(url.includes('11434')){
+   if(process.env.REAL_MODEL){
+     const result=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',body:JSON.stringify(body)})
+     return result.json()
+   }
+   return {response:JSON.stringify({maal:'Quiz',formaal:'Øvelse',graenser:'UI',kriterier:['Vis spørgsmål'],spoergsmaal:[]})}
+ }
+ const {op,path,method,body:data}=body
+ if(op==='result')return job
+ if(op==='start')return job={...body,id:1,status:'running'}
+ if(op==='ack')return job={}
+ if(path.startsWith('issues?'))return [structuredClone(issue)]
+ if(path==='issues/1')return structuredClone(issue)
+ if(path.endsWith('/labels'))return issue.labels=data.labels.map(name=>({name}))
+ if(path.includes('comments'))return data?thread.push({...owner,...data,id:thread.length+1}):thread
+ if(path.startsWith('pulls'))return data?prs.push(data):prs
+ throw Error(method+path)
+}
+async function step(n,label){
+ await flows[n-1].call({helpers:{httpRequest}}, {})
+ assert.equal(issue.labels[0].name,label)
+}
+async function test(){
+ await step(1,'Ready for approval')
+ if(process.env.REAL_MODEL){console.log(thread[0].body);return}
+ await step(2,'Ready for approval')
+ thread.push({...owner,body:'Tre svar',id:2})
+ await step(1,'Ready for approval')
+ assert.equal(thread.length,3)
+ issue.labels[0].name='Approved'
+ await step(2,'Building')
+ await step(2,'Building')
+ job.status='question';job.message='Dansk?'
+ await step(3,'Waiting for you')
+ await step(1,'Waiting for you')
+ thread.push({...owner,body:'Ja',id:5})
+ await step(1,'Approved')
+ await step(2,'Building')
+ assert.match(job.spec,/Ja/)
+ job.status='stuck';job.id=2;job.message='Fejl'
+ await step(3,'Stuck')
+ issue.labels[0].name='Approved'
+ await step(2,'Building')
+ job.status='done';job.message='OK'
+ await step(3,'Your QA')
+ assert.equal(prs[0].head,'issue-1')
+ assert.equal(prs[0].draft,true)
+ issue.state='closed'
+ await step(4,'Done')
+ console.log('OK: refinement, revision, approval, lock, question, retry, draft PR, close')
+}
+test().catch(e=>{console.error(e);process.exitCode=1})
