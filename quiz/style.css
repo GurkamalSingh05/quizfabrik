@@ -1,33 +1,95 @@
+[data-theme="robot"] {
+  --night: #061327;
+  --panel: #0c203b;
+  --accent: #56ffeb;
+  --light: #24e9db33;
+  --grid: #70dcff0c;
+  --pattern:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  --face: url("smile.svg");
+}
+
+* { box-sizing: border-box; }
+
 body {
   margin: 0;
   min-height: 100svh;
+  padding: 1rem;
   display: grid;
   place-items: center;
-  background: #f3f6fa;
-  color: #17283e;
+  background-color: var(--night);
+  background-image: var(--pattern);
+  background-size: 36px 36px;
+  color: #f3f9ff;
   font-family: system-ui, sans-serif;
 }
 
 main {
-  width: min(34rem, 90%);
+  width: min(36rem, 100%);
+  min-width: 0;
   display: grid;
-  gap: 0.75rem;
-  padding-block: 2rem;
+  gap: .75rem;
+  padding: clamp(1rem, 5vw, 2.25rem);
+  border: 1px solid var(--light);
+  border-radius: 1.75rem;
+  background: radial-gradient(ellipse at 50% 24%, var(--light), transparent 42%), var(--panel);
+  box-shadow: 0 16px 70px #0006, 0 0 42px var(--light);
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  color: var(--accent);
+  font: bold clamp(.75rem, 3vw, .9rem) monospace;
+  letter-spacing: .08em;
+}
+
+strong { font-size: 1.25em; }
+header span {
+  padding: .45em .75em;
+  border: 1px solid var(--light);
+  border-radius: 2em;
+}
+
+.robot {
+  height: clamp(7rem, 22svh, 11rem);
+  background: var(--face) center / contain no-repeat;
 }
 
 h1 {
-  margin: 0 0 1rem;
-  font-size: clamp(1.5rem, 5vw, 2rem);
-  line-height: 1.25;
+  margin: 0 0 .75rem;
+  font-size: clamp(1.3rem, 5vw, 1.8rem);
+  line-height: 1.28;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 button:disabled {
-  padding: 1rem 1.25rem;
-  border: 1px solid #c5cfdd;
-  border-radius: 0.75rem;
-  background: white;
-  color: #364d67;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .75rem 1rem;
+  border: 1px solid var(--light);
+  border-radius: .9rem;
+  background: var(--night);
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
   font: 1.125rem monospace;
-  text-align: left;
   opacity: 1;
 }
+
+button::before {
+  content: "A";
+  padding: .4em .65em;
+  border-radius: .5em;
+  background: var(--light);
+  color: var(--accent);
+  font-weight: bold;
+}
+button:nth-of-type(2)::before { content: "B"; }
+button:nth-of-type(3)::before { content: "C"; }
