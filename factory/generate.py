@@ -1,4 +1,4 @@
-import json, pathlib, uuid
+import json, pathlib, uuid, subprocess
 def workflow(name,code):
     def node(label,kind,params,x,version):
         return dict(id=str(uuid.uuid5(uuid.NAMESPACE_URL,name+label)),name=label,type='n8n-nodes-base.'+kind,
@@ -13,4 +13,7 @@ if __name__=='__main__':
     root=pathlib.Path('factory')
     for file in sorted(root.glob('[0-9]*.js')):
         code=(root/'common.js').read_text()+file.read_text()
-        pathlib.Path('workflows',file.stem+'.json').write_text(json.dumps(workflow(file.stem.replace('_',' '),code),indent=2,ensure_ascii=False)+'\n')
+        flow=workflow(file.stem.replace('_',' '),code)
+        if file.stem=='01_Refinement':
+            flow=json.loads(subprocess.check_output(['node',str(file)],input=json.dumps(flow),text=True))
+        pathlib.Path('workflows',file.stem+'.json').write_text(json.dumps(flow,indent=2,ensure_ascii=False)+'\n')

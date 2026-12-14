@@ -30,10 +30,23 @@ Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+ og Codex CLI på PAT
 
 Brug **én statuslabel ad gangen**. Kun ejeren må godkende. Brug et personligt repo uden andre med skriverettigheder. Arbejd i rækkefølge og merge afhængigheder før næste godkendelse.
 
-1. **Refinement** læser Ideas hvert minut og skifter til Refining. [Prompt og skema](factory/01_Refinement.js) adskiller mål, formål og afgrænsning fra observerbare kriterier og åbne spørgsmål. Det gør antagelser synlige inden godkendelse. Kommentér under Ready for approval for en ny version. Læs altid forslaget kritisk.
+1. **Refinement** læser Ideas hvert minut og skifter til Refining. [Prompt](factory/prompt.txt) og [skema](factory/01_Refinement.js) adskiller mål, formål og afgrænsning fra observerbare kriterier og åbne spørgsmål. Det gør antagelser synlige inden godkendelse. Kommentér under Ready for approval for en ny version. Læs altid forslaget kritisk.
 2. **Start** finder Approved og sætter Building. Runneren låser en plads og svarer straks. Codex arbejder i en separat klon i .runtime. Kun ændringer under quiz/ tilføjes af runneren. Arbejdet fra et afbrudt forsøg pushes ikke.
 3. **Resultat** henter resultatet. Ved Waiting for you giver dit svar på issuet tilladelse til genstart via Approved. Ved Stuck læser du loggen i .runtime og vælger selv Approved eller lukning. Timeout for Codex er 30 minutter. Et vellykket svar giver en kladde-PR og Your QA.
 4. **QA** ser efter merge eller lukket issue og sætter Done. Gennemgå diff, kør test og afprøv i browseren før du selv merger. Ved afvisning luk også issuet. Ved rettelse kommentér på issuet og sæt Approved igen.
+
+## Visuel gennemgang af 01 Refinement
+
+Begge startknapper i det rigtige workflow kan medføre ændringer på GitHub. Brug den upublicerede demo til en mundtlig gennemgang. Kør `python3 factory/demo.py` for at generere `.runtime/checks/demo.json`. Demoen erstatter GitHub-kald med et fast issue og bruger stadig lokal Ollama. Den simulerer den normale vej fra Ideas og skal forblive upubliceret.
+
+1. **Hvert minut** eller **Manuel test** starter samme forløb. **Hent åbne issues** og **Find idé eller ejersvar** udvælger højst én opgave. En tom liste stopper kørslen.
+2. **Svar til coding-agent?** sender kun et ejersvar på en tidligere godkendt opgave i Waiting for you tilbage i køen. Ved feedback på en specifikation går opgaven til Refining.
+3. **Forslag allerede gemt?** springer modelkaldet over, hvis et forslag allerede blev gemt før en afbrydelse.
+4. **Prompt og skabelon** samler de faste instruktioner, ejerens input og JSON Schema. **Spørg Qwen3 via Ollama** er et HTTP-kald.
+5. **Kontrollér AI-svar** tjekker felter og 2–4 kriterier. Et ugyldigt svar stopper kørslen i Refining. Næste minut prøver workflowet igen. Et gyldigt svar kan stadig indeholde faglige fejl.
+6. **Skriv forslag på GitHub** gemmer kommentaren. **Ready for approval** overlader beslutningen til ejeren.
+
+Ved opdatering af dette ene workflow skal ejeren efter review åbne Quiz01, erstatte de gamle noder med indholdet af [workflowfilen](workflows/01_Refinement.json), gennemgå forbindelser og publicere. Behold kun én publiceret udgave. Kontrollér en tidsstyret kørsel i Executions.
 
 ## Test og grænser
 
