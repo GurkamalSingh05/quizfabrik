@@ -35,17 +35,172 @@
       ]
     },
     {
-      "id": "3f59a1db-3b0f-51d7-80f9-5002f5c993ae",
-      "name": "02 Start",
+      "id": "36bf5ea1-23a7-9ca7-c4c8-598dcb67cf3c",
+      "name": "Tjek runner",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "parameters": {
-        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\nif((await call({op:'result'})).id) return output('Optaget')\nconst open=await issues()\nif(open.some(i=>state(i)==='Building')) return output('Kontrollér igangværende opgave')\nfor(const i of open.reverse()){\n  if(state(i)!=='Approved') continue\n  const thread=await comments(i)\n  const spec=thread.findLast(c=>c.body.startsWith(marker+'spec')&&c.author_association==='OWNER')\n  if(!spec) continue\n  const answers=thread.filter(c=>c.id>spec.id&&(human(c)||c.body.startsWith(marker+'question')))\n  await move(i,'Building')\n  try{\n    await call({op:'start',number:i.number,spec:[i.title,i.body,spec.body,...answers.map(c=>c.body)].join('\\n')})\n  }catch(e){\n    if((await call({op:'result'})).number!==i.number) await move({...i,labels:[{name:'Building'}]},'Stuck')\n    throw e\n  }\n  return output('Startet #'+i.number)\n}\nreturn output('Kø tom')\n"
-      },
       "position": [
-        320,
+        240,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nconst job=await call({op:'result'})\nreturn [{json:{free:!job.id}}]"
+      },
+      "notes": "Et resultat skal kvitteres før næste job."
+    },
+    {
+      "id": "119b277c-ff26-8588-edbc-c63cbec9fc7f",
+      "name": "Runner ledig?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4ed77158-bc56-3284-1c6e-1bfe7422ff3e",
+              "leftValue": "={{ $json.free }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "notes": "Ved false venter vi til næste minut."
+    },
+    {
+      "id": "d8029be5-d2d1-9ad8-e0eb-1b9be19a70cf",
+      "name": "Hent godkendte opgaver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
         0
-      ]
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nconst open=await issues()\nif(open.some(i=>state(i)==='Building')) return []\nreturn open.reverse().filter(i=>state(i)==='Approved').map(issue=>({json:issue}))"
+      },
+      "notes": "Kun ejerens Approved-issues. Stop hvis en opgave allerede bygges."
+    },
+    {
+      "id": "a03a5ae0-3770-3cb1-3db6-149d13b8b255",
+      "name": "Vælg én specifikation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nfor(const item of $input.all()){\n  const issue=item.json\n  const thread=await comments(issue)\n  const spec=thread.findLast(c=>c.body.startsWith(marker+'spec')&&c.author_association==='OWNER')\n  if(!spec) continue\n  const answers=thread.filter(c=>c.id>spec.id&&c.author_association==='OWNER'&&(human(c)||c.body.startsWith(marker+'question')))\n  const task=[issue.title,issue.body,spec.body,...answers.map(c=>c.body)].join('\\n')\n  return [{json:{issue,task}}]\n}\nreturn []"
+      },
+      "notes": "Brug seneste forslag, efterfølgende spørgsmål og svar."
+    },
+    {
+      "id": "1cc0f6f2-b266-f31e-b0e2-98c8e1ca5242",
+      "name": "Sæt Building",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nawait move($json.issue,'Building')\nreturn [{json:$json}]"
+      },
+      "notes": "Kontrollér status igen. Kun en godkendt opgave går videre."
+    },
+    {
+      "id": "ec1c50c9-d806-8827-55d2-0d41fdb07a3d",
+      "name": "Start Codex via runner",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nconst {issue,task}=$json\nlet started=true\ntry{\n  await call({op:'start',number:issue.number,spec:task})\n}catch(error){\n  // En mistet HTTP-kvittering betyder ikke nødvendigvis at starten fejlede.\n  started=(await call({op:'result'})).number===issue.number\n}\nreturn [{json:{issue,started}}]"
+      },
+      "notes": "Runneren arbejder i baggrunden. Kontrollér tvivlsom start før fejlmarkering."
+    },
+    {
+      "id": "c6a1275e-62a1-828f-4443-f05d85196381",
+      "name": "Job startet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "319cd250-0757-dba3-cc56-7f1ab483f654",
+              "leftValue": "={{ $json.started }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "notes": "Ved succes overtager Resultat næste kontrol."
+    },
+    {
+      "id": "b6e1b47d-8961-07d6-27aa-ee69a175c579",
+      "name": "Afvent resultat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{number:$json.issue.number,status:'Building'}}]"
+      },
+      "notes": "Ingen ventende HTTP-forbindelse."
+    },
+    {
+      "id": "8f180bd6-97b3-da2c-4bcd-15c6714e632f",
+      "name": "Sæt Stuck",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nawait move({...$json.issue,labels:[{name:'Building'}]},'Stuck')\nreturn output('Start mislykkedes')"
+      },
+      "notes": "Ejeren kan prøve igen med Approved."
     }
   ],
   "connections": {
@@ -53,7 +208,7 @@
       "main": [
         [
           {
-            "node": "02 Start",
+            "node": "Tjek runner",
             "type": "main",
             "index": 0
           }
@@ -64,7 +219,91 @@
       "main": [
         [
           {
-            "node": "02 Start",
+            "node": "Tjek runner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tjek runner": {
+      "main": [
+        [
+          {
+            "node": "Runner ledig?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runner ledig?": {
+      "main": [
+        [
+          {
+            "node": "Hent godkendte opgaver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hent godkendte opgaver": {
+      "main": [
+        [
+          {
+            "node": "Vælg én specifikation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vælg én specifikation": {
+      "main": [
+        [
+          {
+            "node": "Sæt Building",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sæt Building": {
+      "main": [
+        [
+          {
+            "node": "Start Codex via runner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Codex via runner": {
+      "main": [
+        [
+          {
+            "node": "Job startet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job startet?": {
+      "main": [
+        [
+          {
+            "node": "Afvent resultat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sæt Stuck",
             "type": "main",
             "index": 0
           }

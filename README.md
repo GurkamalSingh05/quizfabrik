@@ -48,6 +48,18 @@ Begge startknapper i det rigtige workflow kan medføre ændringer på GitHub. Br
 
 Ved opdatering af dette ene workflow skal ejeren efter review åbne Quiz01, erstatte de gamle noder med indholdet af [workflowfilen](workflows/01_Refinement.json), gennemgå forbindelser og publicere. Behold kun én publiceret udgave. Kontrollér en tidsstyret kørsel i Executions.
 
+## Visuel gennemgang af Start, Resultat og QA
+
+`python3 factory/demo.py` genererer også tre selvstændige demonstrationer i `.runtime/checks/demos/`. De har ingen forbindelse til runneren eller GitHub og kræver ingen model. Brug manuel kørsel. Hver demo simulerer sin egen starttilstand for issue 42. Data sendes ikke mellem demoerne.
+
+| Workflow | Start i demo | Hvad skal du følge? |
+| --- | --- | --- |
+| 02 Start | Approved | En ledig runner, en godkendt specifikation, Building og startkvitteringen. Et afvist job går til Stuck. |
+| 03 Resultat | Building med færdig kode | En kladde-PR og Your QA. Følg også sidegrenene til Waiting for you og Stuck. Runneren frigives efter behandling. |
+| 04 QA | Your QA med merget PR | Match issue-42 med issue 42. Merge eller lukket issue giver Done. En åben PR kan flytte en Building-opgave til Your QA når runneren er ledig. |
+
+De rigtige workflows deler tilstand via GitHub og runneren. Hvert workflow starter uafhængigt hvert minut. En gren uden forbindelse ved en tom kø afslutter den aktuelle kørsel. Næste minut kontrolleres køen igen. Gennemgå de genererede filer i workflows/ før manuel import. Publicér aldrig demoerne.
+
 ## Test og grænser
 
 `node factory/test.cjs` tester workflowkoden med simulerede API-svar. `REAL_MODEL=1 node factory/test.cjs` bruger lokal Ollama med en fiktiv idé. Ingen af disse kørsler tæller som eksamensopgaver.
