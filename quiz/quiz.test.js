@@ -24,3 +24,24 @@ test('viser tre deaktiverede svar i den angivne rækkefølge', () => {
 test('har ingen navigation, klikfunktion eller point', () => {
   assert.doesNotMatch(html, /<(?:a|nav|form|script)\b|\sonclick\s*=|\b(?:point|score)\b/i);
 });
+
+const css = readFileSync(join(__dirname, 'style.css'), 'utf8');
+
+test('viser quiznavn og spørgsmålsnummer over spørgsmålet', () => {
+  assert.match(html, /<header>.*GIT-QUIZ.*SPØRGSMÅL 01.*<\/header>\s*.*\s*<h1>/s);
+});
+
+test('robottemaet bruger en lokal SVG og et gitter', () => {
+  assert.match(html, /<body data-theme="robot">/);
+  assert.match(html, /class="robot"/);
+  const theme = css.match(/\[data-theme="robot"\]\s*\{([^}]+)\}/)[1];
+  assert.match(theme, /--pattern:[^;]+linear-gradient\(90deg/);
+  assert.match(theme, /--face: url\("smile\.svg"\)/);
+  assert.match(css, /\.robot\s*\{[^}]*var\(--face\)/);
+  assert.match(readFileSync(join(__dirname, 'smile.svg'), 'utf8'), /^<svg\b/);
+});
+
+test('viser mærkerne A, B og C via CSS', () => {
+  const labels = [...css.matchAll(/button[^{}]*::before\s*\{\s*content: "(.)"/g)];
+  assert.deepEqual(labels.map(match => match[1]), ['A', 'B', 'C']);
+});
