@@ -1,0 +1,33 @@
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #f3f6fa;
+  color: #17283e;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  width: min(34rem, 90%);
+  display: grid;
+  gap: 0.75rem;
+  padding-block: 2rem;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.25;
+}
+
+button:disabled {
+  padding: 1rem 1.25rem;
+  border: 1px solid #c5cfdd;
+  border-radius: 0.75rem;
+  background: white;
+  color: #364d67;
+  font: 1.125rem monospace;
+  text-align: left;
+  opacity: 1;
+}
