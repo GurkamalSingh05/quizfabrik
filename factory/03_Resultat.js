@@ -14,10 +14,13 @@ const pr=code('Opret eller opdatér PR',1440,-320,`
 const {job,issue}= $json
 const branch='issue-'+issue.number
 const prs=await api('pulls?state=open&per_page=100')
-const body='Closes #'+issue.number+'\\n\\n### Codex rapporterer\\n'+job.message+'\\n\\nKør selv test før merge.'
+const warning=job.flagged?'⚠️ Flagged – gennemgå ændringer i eksisterende tests eller .github/ før merge.\\n\\n':''
+const verification=job.verified?'Runneren bekræfter '+job.verified+' beståede tests.':'Ingen uafhængig testbekræftelse.'
+const body=warning+verification+'\\n\\nCloses #'+issue.number+'\\n\\n### Codex rapporterer\\n'+job.message+'\\n\\nKør selv test før merge.'
 const existing=prs.find(p=>p.head.ref===branch&&p.head.repo?.full_name===p.base.repo.full_name)
 if(existing) await post(existing,marker+'update -->\\n'+body)
-else await api('pulls',{head:branch,base:'main',title:issue.title,body,draft:true})
+const target=existing||await api('pulls',{head:branch,base:'main',title:issue.title,body,draft:true})
+if(job.flagged) await api('issues/'+target.number+'/labels',{labels:['Flagged']})
 return [{json:$json}]`,'Opret en kladde eller tilføj en kommentar på den eksisterende PR.',true)
 const message=code('Skriv spørgsmål eller fejl',1440,0,`
 const {job,issue}=$json

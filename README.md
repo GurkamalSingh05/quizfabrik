@@ -64,6 +64,14 @@ De rigtige workflows deler tilstand via GitHub og runneren. Hvert workflow start
 
 `node factory/test.cjs` tester workflowkoden med simulerede API-svar. `REAL_MODEL=1 node factory/test.cjs` bruger lokal Ollama med en fiktiv idé. Ingen af disse kørsler tæller som eksamensopgaver.
 
-Denne Basic B-version bruger gh på værten som adapter for n8n. Nøglen i .env giver adgang til adapteren. Importér kun betroede workflows, da de kan læse miljøet. Runneren lytter på loopback. Codex bruger workspace-write under din konto. Det giver ikke Advanced-isolation. Testresultater er agentens egne oplysninger. Runneren verificerer endnu ikke tests eller ændrede testfiler. Hold hemmeligheder ude af repo, issues og logs. Del aldrig .runtime eller .env.
+Denne Basic B-version bruger gh på værten som adapter for n8n. Nøglen i .env giver adgang til adapteren. Importér kun betroede workflows, da de kan læse miljøet. Runneren lytter på loopback. Codex bruger workspace-write under din konto. Det giver ikke Advanced-isolation. Hold hemmeligheder ude af repo, issues og logs. Del aldrig .runtime eller .env.
 
 Prototypen læser højst 100 issues, PR'er og kommentarer pr. opslag. Ved nedbrud mellem Building og jobstart skal du kontrollere runneren og manuelt genindsætte opgaven i køen. Kun ét runner-program må være startet. Lokale kloner og logs bevares til fejlsøgning.
+
+## Advanced 1 – kontrol inden push
+
+Runneren kræver ændringer i quizzens HTML, CSS, SVG eller JavaScript. Den eksporterer den staged quiz til en midlertidig mappe og kører `node --test` på `quiz/*.test.js` i en skrivebeskyttet Docker-container uden netværk med Node fra det lokale n8n-image. Manglende kodeændring, manglende hovedtest, fejl eller ufuldstændig testkørsel giver Stuck før push. Dockerfejl stopper også jobbet. Se den lokale joblog for detaljer.
+
+03 Resultat viser antallet af beståede tests ved oprettelse eller i en ny kommentar ved genkørsel. Ændringer i eksisterende testfiler i forhold til origin/main eller ændringer under .github/ udløser en advarsel og PR-labelen Flagged. Runneren medtager kun quiz/ i sit commit. Flagged kræver menneskelig vurdering. En grøn testkørsel kan stadig overse visuelle fejl.
+
+Test lokalt med `node factory/test.cjs` og `(cd factory && VERIFY_DOCKER=1 python3 -m unittest test_runner test_verify)`. Før aktivering skal Flagged findes som repo-label, Docker være startet og n8nio/n8n:latest være lokalt tilgængeligt. Når køen er tom, opdatér runner og workflow 03 samlet efter review. Testcontaineren isolerer kun testen. Codex kører fortsat på værten.
