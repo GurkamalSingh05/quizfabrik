@@ -28,7 +28,7 @@ async function execute(flow){
      default: throw Error(node.type)
    }
    results[name]=items
-   name=flow.connections[name]?.main[port][0].node
+   name=flow.connections[name]?.main[port]?.[0]?.node
  }
 }
 const owner={author_association:'OWNER'}
@@ -52,7 +52,11 @@ async function httpRequest({body,url}){
  if(path==='issues/1')return structuredClone(issue)
  if(path.endsWith('/labels'))return issue.labels=data.labels.map(name=>({name}))
  if(path.includes('comments'))return data?thread.push({...owner,...data,id:thread.length+1}):thread
- if(path.startsWith('pulls'))return data?prs.push(data):prs
+ if(path.startsWith('pulls')){
+   if(data)return prs.push(data)
+   const repo={full_name:'demo/quiz'}
+   return prs.map(p=>({head:{ref:p.head,repo},base:{repo},state:p.state||'open',merged_at:p.merged_at}))
+ }
  throw Error(method+path)
 }
 async function step(n,label){
@@ -95,6 +99,13 @@ async function test(){
  await step(3,'Your QA')
  assert.equal(prs[0].head,'issue-1')
  assert.equal(prs[0].draft,true)
+ await step(3,'Your QA')
+ issue.labels[0].name='Building'
+ await step(4,'Your QA')
+ prs[0].merged_at='2026-12-15'
+ await step(4,'Done')
+ issue.labels[0].name='Stuck'
+ prs.length=0
  issue.state='closed'
  await step(4,'Done')
  console.log('OK: refinement, revision, approval, lock, question, retry, draft PR, close')
