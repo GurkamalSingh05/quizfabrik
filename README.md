@@ -25,8 +25,8 @@ Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+. Kør fra projektrod
 1. Log på med `gh auth login`. Byg agenten fra projektroden med `docker build -t quizfabrik-agent:1 factory/isolated`. Hent modellerne med `ollama pull qwen3:4b` til refinement og `ollama pull qwen2.5:1.5b` til Codex.
 2. `python3 factory/setup.py` opretter et offentligt repo ved første kørsel og sætter ti labels. Kontrollér origin først.
 3. Hvis .env mangler, kør `(umask 077; printf 'FACTORY_KEY=%s\n' "$(openssl rand -hex 32)" > .env)`. Hold filen privat.
-4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de fire flows. Start med `sh factory/start.sh`. Hold terminalen åben.
-5. Opret din lokale ejerkonto på http://localhost:5678 og publicér de fire Quiz-workflows efter gennemgang. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
+4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de fem flows. Start med `sh factory/start.sh`. Hold terminalen åben.
+5. Opret din lokale ejerkonto på http://localhost:5678 og publicér Quiz 01–04 efter gennemgang. Aktivér 05 separat efter en forhåndsvisning. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
 
 ## Fra idé til kode
 
@@ -91,3 +91,14 @@ Runneren starter en kortlivet container som uid 1000 med skrivebeskyttet rodfils
 Codex kører i read-only og leverer strukturerede tekstrettelser. Broen kræver entydige tekstmatch. Runneren validerer filnavne og filtyper før skrivning. Derefter kører den den samlede testsuite i en separat container før push. Ved fejl stopper jobbet uden automatisk skift til en agent på værten. Kontrollér stadig ændringerne manuelt.
 
 Begrænsning på denne Mac: Angiv relevante eksisterende filnavne i opgaven, fx style.css. Uden navne vælges index.html og quiz.js. Samlet opgave og udvalgt filtekst over 8.000 tegn udløser et afklaringsspørgsmål. Grænsen er et skøn, ikke en tokenmåling. Nye filer, undermapper og sletning understøttes ikke i denne version. Brug korte, præcise opgaver. Den lokale model kan fejle eller levere ugyldig JSON.
+
+## 05 AI-review
+
+[Workflow 05](workflows/05_AI_review.json) sammenholder den seneste specifikation og efterfølgende ejerfeedback med GitHubs tekstændringer. Qwen3 4B vurderer opgaven, mens Qwen2.5 1.5B bruges til kodning. En vurdering er rådgivende og dokumenterer ikke, at tests er kørt. Ejeren træffer beslutningen om merge.
+
+1. Importér kun 05 ved opgradering. Brug Manuel test og se output fra Vis udkast. Denne vej sender ingen kommentarer. En åben PR som #20 kan bruges i demoen.
+2. Efter publicering gennemgår den planlagte kørsel højst én åben PR pr. minut. Den kræver en ejeroprettet issue-N-branch i samme repo, main som mål, Closes-referencen og Your QA på issuet. PR-numre til og med 20 er reserveret til tidligere forsøg og springes over automatisk. Tilpas grænsen i factory/05_AI_review.js ved genbrug i andre repos.
+3. Ved en ny commit kan der skrives en ny kommentar. Inden publicering kontrolleres status, eksisterende markør og commit igen. Overlappende kørsler kan stadig give dubletter. Workflowet ændrer hverken labels, godkendelser eller kode.
+4. Kun første side med 100 åbne PR'er behandles. Tråde med mindst 100 kommentarer springes over. Manglende tekstpatches, mindst 100 filer, filer uden for quiz/ eller over 8.000 tegn i prompten kræver manuel kontrol. Se Executions ved fejl. En afbrudt gennemgang kan blive forsøgt igen ved næste kørsel.
+
+Test med `node factory/test_review.cjs`. Brug `node factory/test_review.cjs --preview20` til en lokal, skrivebeskyttet prøve på PR #20, mens den er åben med Your QA. Første forsøg på #20 gav et fejlagtigt svar om manglende data. Efter adskillelse af opgave og diff genkendte modellen farveskiftet. Ét eksempel er ikke tilstrækkeligt til at bedømme kvaliteten generelt.
