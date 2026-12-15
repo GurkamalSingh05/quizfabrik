@@ -1,18 +1,48 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor
-const flows=fs.readdirSync('workflows').sort().map(f=>new AsyncFunction('$env',JSON.parse(fs.readFileSync('workflows/'+f)).nodes[2].parameters.jsCode))
+const flows=fs.readdirSync('workflows').sort().map(f=>JSON.parse(fs.readFileSync('workflows/'+f)))
+async function execute(flow){
+ let name='Manuel test', items=[{json:{}}]
+ const results={}
+ while(name && items.length){
+   const node=flow.nodes.find(n=>n.name===name)
+   const params=node.parameters
+   let port=0
+   switch(node.type.split('.').pop()){
+     case 'manualTrigger': break
+     case 'if': {
+       const field=params.conditions.conditions[0].leftValue.match(/\$json\.(\w+)/)[1]
+       port=items[0].json[field]===true?0:1
+       break
+     }
+     case 'httpRequest':
+       items=[{json:await httpRequest({url:params.url,body:items[0].json})}]
+       break
+     case 'code': {
+       const fn=new AsyncFunction('$env','$json','$input','$',params.jsCode)
+       items=await fn.call({helpers:{httpRequest}}, {},items[0].json,{all:()=>items},
+         key=>({first:()=>results[key][0]}))
+       break
+     }
+     default: throw Error(node.type)
+   }
+   results[name]=items
+   name=flow.connections[name]?.main[port][0].node
+ }
+}
 const owner={author_association:'OWNER'}
 const issue={...owner,number:1,title:'Vis ét spørgsmål',body:'Vis et spørgsmål med tre svarmuligheder.',state:'open',labels:[{name:'Ideas'}]}
 const thread=[],prs=[]
-let job={}
+let job={},invalid=false
 async function httpRequest({body,url}){
  if(url.includes('11434')){
+   if(invalid)return {response:'{}'}
    if(process.env.REAL_MODEL){
      const result=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',body:JSON.stringify(body)})
      return result.json()
    }
-   return {response:JSON.stringify({maal:'Quiz',formaal:'Øvelse',graenser:'UI',kriterier:['Vis spørgsmål'],spoergsmaal:[]})}
+   return {response:JSON.stringify({maal:'Quiz',formaal:'Øvelse',graenser:'UI',kriterier:['Vis spørgsmål','Vis svar'],spoergsmaal:[]})}
  }
  const {op,path,method,body:data}=body
  if(op==='result')return job
@@ -26,14 +56,25 @@ async function httpRequest({body,url}){
  throw Error(method+path)
 }
 async function step(n,label){
- await flows[n-1].call({helpers:{httpRequest}}, {})
+ await execute(flows[n-1])
  assert.equal(issue.labels[0].name,label)
 }
 async function test(){
  await step(1,'Ready for approval')
  if(process.env.REAL_MODEL){console.log(thread[0].body);return}
+ await step(1,'Ready for approval')
+ issue.labels[0].name='Refining'
+ await step(1,'Ready for approval')
+ assert.equal(thread.length,1)
+ thread.push({author_association:'NONE',body:'ændring',id:2})
+ await step(1,'Ready for approval')
+ thread.pop()
  await step(2,'Ready for approval')
  thread.push({...owner,body:'Tre svar',id:2})
+ invalid=true
+ await assert.rejects(execute(flows[0]),/Ugyldig specifikation/)
+ assert.equal(thread.length,2)
+ invalid=false
  await step(1,'Ready for approval')
  assert.equal(thread.length,3)
  issue.labels[0].name='Approved'
