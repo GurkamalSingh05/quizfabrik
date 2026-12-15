@@ -1,0 +1,129 @@
+{
+  "id": "Quiz06",
+  "name": "Quiz · 06 Hukommelse",
+  "active": false,
+  "nodes": [
+    {
+      "id": "08828c8f-b1a3-5f0f-9244-5cf2f2c22804",
+      "name": "Hvert minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "800c6e3a-cb7c-55d8-b790-9f181fbe2c97",
+      "name": "Manuel test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "id": "cf45299a-a21b-d865-955a-0a665de6bc1f",
+      "name": "Klargør Neo4j",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// n8n Code node helpers. Queries are fixed. All issue text goes in parameters.\nconst query=async(statement,parameters={})=>{\n  const result=await this.helpers.httpRequest({\n    method:'POST',url:'http://neo4j:7474/db/neo4j/tx/commit',json:true,timeout:15000,\n    headers:{Authorization:'Basic '+$env.MEMORY_AUTH},\n    body:{statements:[{statement,parameters}]}\n  })\n  if(result.errors.length) throw Error(result.errors[0].code)\n  return result.results[0].data.map(d=>d.row[0])\n}\nconst embed=async input=>{\n  const result=await this.helpers.httpRequest({\n    method:'POST',url:'http://host.docker.internal:11434/api/embed',json:true,timeout:30000,\n    body:{model:'all-minilm:22m',input:input.slice(0,900),keep_alive:'1m'}\n  })\n  const v=result.embeddings[0]\n  if(v.length!==384||!v.every(Number.isFinite)) throw Error('Ugyldig vektor')\n  return v\n}\n\nif(!$env.MEMORY_AUTH) throw Error('Neo4j er ikke konfigureret')\nawait query('CREATE CONSTRAINT task_number IF NOT EXISTS FOR (t:Task) REQUIRE t.number IS UNIQUE')\nawait query('CREATE CONSTRAINT file_path IF NOT EXISTS FOR (f:File) REQUIRE f.path IS UNIQUE')\nawait query(\"CREATE VECTOR INDEX quiz_tasks IF NOT EXISTS FOR (t:Task) ON (t.embedding) OPTIONS {indexConfig:{`vector.dimensions`:384,`vector.similarity_function`:'cosine'}}\")\nreturn [{json:{known:await query('MATCH (t:Task) RETURN {number:t.number,stamp:t.stamp}')}}]"
+      },
+      "notes": "Opret unikke nøgler og et vektorindeks. Hent kun numre og tidsstempler."
+    },
+    {
+      "id": "9a9018a2-edf7-a832-e0ac-f20a089af8cb",
+      "name": "Find afsluttede opgaver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const call = body => this.helpers.httpRequest({\n  method:'POST', url:'http://host.docker.internal:8765/',\n  headers:{Authorization:'Bearer '+$env.FACTORY_KEY},body,json:true,timeout:110000\n})\nconst api = (path,body,method=body?'POST':'GET') => call({op:'github',method,path,body})\nconst states=['Ideas','Refining','Ready for approval','Approved','Building','Waiting for you','Stuck','Your QA','Done']\nconst names=i=>i.labels.map(l=>l.name)\nconst state=i=>names(i).filter(x=>states.includes(x)).join(',')\nconst path=i=>'issues/'+i.number\nconst comments=i=>api(path(i)+'/comments?per_page=100')\nconst post=(i,body)=>api(path(i)+'/comments',{body})\nconst move=async(i,label)=>{\n  const fresh=await api(path(i))\n  if(state(fresh)!==state(i)||fresh.state!==i.state) throw Error('Issue ændret')\n  await api(path(i)+'/labels',{labels:[...names(fresh).filter(x=>!states.includes(x)),label]},'PUT')\n}\nconst issues=async(filter='open')=>(await api('issues?state='+filter+'&per_page=100&sort=updated')).filter(i=>!i.pull_request&&i.author_association==='OWNER')\nconst marker='<!-- quizfabrik:'\nconst human=c=>c.author_association==='OWNER'&&!c.body.startsWith(marker)\nconst output=message=>[{json:{message}}]\n\n\nconst known=new Map($json.known.map(t=>[t.number,t.stamp]))\nconst tasks=(await issues('all')).filter(i=>state(i)==='Done' && known.get(i.number)!==i.updated_at)\nif(!tasks.length) return []\nconst prs=await api('pulls?state=all&per_page=100')\nconst out=[]\nfor(const i of tasks.slice(0,10)){\n  const pr=prs.find(p=>p.head.ref==='issue-'+i.number && p.head.repo?.full_name===p.base.repo.full_name && p.base.ref==='main')\n  const thread=(await comments(i)).filter(c=>c.author_association==='OWNER')\n  const files=pr?await api('pulls/'+pr.number+'/files?per_page=100'):[]\n  const questions=[],feedback=[],reasons=[]\n  for(const c of thread){\n    if(c.body.startsWith(marker+'question')) questions.push(c.body.split('-->').slice(1).join('-->').trim())\n    if(c.body.startsWith(marker+'spec')){\n      const section=c.body.split('### Spørgsmål')[1]||''\n      questions.push(...section.split('\\n').filter(l=>l.startsWith('- ')).map(l=>l.slice(2)))\n    }\n    if(human(c)){\n      if(/^Afvist:/i.test(c.body)) reasons.push(c.body.slice(7).trim())\n      else feedback.push(c.body.slice(0,500))\n    }\n  }\n  out.push({json:{number:i.number,title:i.title,description:i.body||'',stamp:i.updated_at,\n    pr:pr?.number||null,outcome:pr?.merged_at?'merged':'closed',\n    questions:[...new Set(questions)],feedback,reasons,files:files.map(f=>f.filename)}})\n}\nreturn out"
+      },
+      "notes": "Læs ejerens Done-issues, spørgsmål og feedback samt filnavne fra tilhørende PR. Afvist: markerer en begrundelse."
+    },
+    {
+      "id": "e31b636e-f2dc-32eb-43c3-1967a438213c",
+      "name": "Gem opgaver og filrelationer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// n8n Code node helpers. Queries are fixed. All issue text goes in parameters.\nconst query=async(statement,parameters={})=>{\n  const result=await this.helpers.httpRequest({\n    method:'POST',url:'http://neo4j:7474/db/neo4j/tx/commit',json:true,timeout:15000,\n    headers:{Authorization:'Basic '+$env.MEMORY_AUTH},\n    body:{statements:[{statement,parameters}]}\n  })\n  if(result.errors.length) throw Error(result.errors[0].code)\n  return result.results[0].data.map(d=>d.row[0])\n}\nconst embed=async input=>{\n  const result=await this.helpers.httpRequest({\n    method:'POST',url:'http://host.docker.internal:11434/api/embed',json:true,timeout:30000,\n    body:{model:'all-minilm:22m',input:input.slice(0,900),keep_alive:'1m'}\n  })\n  const v=result.embeddings[0]\n  if(v.length!==384||!v.every(Number.isFinite)) throw Error('Ugyldig vektor')\n  return v\n}\n\nconst out=[]\nfor(const {json:t} of $input.all()){\n  const vector=await embed(t.title+' '+t.description)\n  const statement=[\n    'MERGE (t:Task {number:$number}) SET t.title=$title,t.description=$description,t.stamp=$stamp,',\n    't.pr=$pr,t.outcome=$outcome,t.questions=$questions,t.feedback=$feedback,t.reasons=$reasons,t.embedding=$vector',\n    'WITH t OPTIONAL MATCH (t)-[r:CHANGED]->(:File) DELETE r',\n    'WITH DISTINCT t FOREACH (path IN $files | MERGE (f:File {path:path}) MERGE (t)-[:CHANGED]->(f))',\n    'RETURN t.number'\n  ].join(' ')\n  await query(statement,{...t,vector})\n  out.push({json:{number:t.number,files:t.files}})\n}\nreturn out"
+      },
+      "notes": "Gem på ny ved ændringer. Ingen patch, tokens eller rå agentlogs i grafen."
+    }
+  ],
+  "connections": {
+    "Hvert minut": {
+      "main": [
+        [
+          {
+            "node": "Klargør Neo4j",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manuel test": {
+      "main": [
+        [
+          {
+            "node": "Klargør Neo4j",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Klargør Neo4j": {
+      "main": [
+        [
+          {
+            "node": "Find afsluttede opgaver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find afsluttede opgaver": {
+      "main": [
+        [
+          {
+            "node": "Gem opgaver og filrelationer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

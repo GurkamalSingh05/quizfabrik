@@ -6,6 +6,8 @@ Prototype med isoleret agent (Advanced 2). GitHub Issues er køen. n8n styrer st
 flowchart LR
   U[Studerende] -->|Idé, svar og Approved| G[GitHub Issues]
   G <-->|Polling via lokal GitHub-adapter| N[n8n]
+  N <-->|06 gemmer, 01 søger| M[Neo4j]
+  N <-->|Vektorer| E[Ollama all-minilm]
   N <-->|Opgave og forslag| O[Ollama Qwen3 4B]
   N <-->|HTTP start, result, ack| R[Python-runner]
   R -->|Opgave og udvalgte quizfiler via stdin| C[Codex CLI i Docker uden netværk]
@@ -25,8 +27,8 @@ Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+. Kør fra projektrod
 1. Log på med `gh auth login`. Byg agenten fra projektroden med `docker build -t quizfabrik-agent:1 factory/isolated`. Hent modellerne med `ollama pull qwen3:4b` til refinement og `ollama pull qwen2.5:1.5b` til Codex.
 2. `python3 factory/setup.py` opretter et offentligt repo ved første kørsel og sætter ti labels. Kontrollér origin først.
 3. Hvis .env mangler, kør `(umask 077; printf 'FACTORY_KEY=%s\n' "$(openssl rand -hex 32)" > .env)`. Hold filen privat.
-4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de fem flows. Start med `sh factory/start.sh`. Hold terminalen åben.
-5. Opret din lokale ejerkonto på http://localhost:5678 og publicér Quiz 01–04 efter gennemgang. Aktivér 05 separat efter en forhåndsvisning. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
+4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de seks flows. Start med `sh factory/start.sh`. Hold terminalen åben.
+5. Opret din lokale ejerkonto på http://localhost:5678 og publicér Quiz 01–04 efter gennemgang. Aktivér 05 separat efter en forhåndsvisning. Vent med 06 til Neo4j er konfigureret. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
 
 ## Fra idé til kode
 
@@ -102,3 +104,18 @@ Begrænsning på denne Mac: Angiv relevante eksisterende filnavne i opgaven, fx 
 4. Kun første side med 100 åbne PR'er behandles. Tråde med mindst 100 kommentarer springes over. Manglende tekstpatches, mindst 100 filer, filer uden for quiz/ eller over 8.000 tegn i prompten kræver manuel kontrol. Se Executions ved fejl. En afbrudt gennemgang kan blive forsøgt igen ved næste kørsel.
 
 Test med `node factory/test_review.cjs`. Brug `node factory/test_review.cjs --preview20` til en lokal, skrivebeskyttet prøve på PR #20, mens den er åben med Your QA. Første forsøg på #20 gav et fejlagtigt svar om manglende data. Efter adskillelse af opgave og diff genkendte modellen farveskiftet. Ét eksempel er ikke tilstrækkeligt til at bedømme kvaliteten generelt.
+
+## 06 Hukommelse og opslag i 01
+
+n8n skriver og læser Neo4j via parameteriseret Cypher. [06 Hukommelse](workflows/06_Hukommelse.json) henter op til ti nye eller opdaterede Done-issues pr. kørsel. Hver Task gemmer titel, tekst, udfald, PR-nummer, spørgsmål, ejerfeedback og eventuelle afvisningsgrunde. Skriv en begrundelse som `Afvist: ...` i en ejerkommentar på issuet. Uden den markering gemmes kommentaren som feedback. Der gættes aldrig på en årsag. En lukket opgave er ikke nødvendigvis en accepteret løsning.
+
+Grafen forbinder opgaver gennem filer med `(t:Task)-[:CHANGED]->(f:File)<-[:CHANGED]-(anden:Task)`. Filnavne kommer fra PR-diffen. Opgaver uden PR kan gemmes uden filer. Data hentes fra de første 100 issues, PR'er, kommentarer og filer. Synkronisering bruger issuets updated_at. En ændring kun på en PR udløser ikke nødvendigvis et nyt opslag. Databasen er til ét repo.
+
+[01 Refinement](workflows/01_Refinement.json) bruger Ollama all-minilm:22m til at finde op til seks vektorkandidater med en cosinusscore på mindst 0,60 i Neo4j. Hvert fælles ord på mindst fire bogstaver i tidligere titler giver et tillæg på 0,08. De tre øverste resultater med filrelationer sendes som baggrund til Qwen3. Rangeringen er en heuristik. Gennemgå fortsat forslagene. Ved en utilgængelig database eller model fortsætter 01 uden historik. Se memoryStatus i Find lignende opgaver.
+
+### Lokal opsætning efter review
+
+1. Hent modellen med `ollama pull all-minilm:22m`. Sørg for, at køen er tom. Start med `sh factory/memory.sh up -d neo4j`. Vent på Started i Neo4js log. Kør derefter `sh factory/memory.sh up -d n8n`. Dette genopretter n8n-containeren med den eksisterende datavolumen og et ekstra privat netværk. Neo4j har ingen publicerede porte.
+2. Gem den automatisk genererede nøgle i `.runtime/quizfabrik.memory` privat sammen med databasen. Genskab ikke nøglen ved genstart. Kun betroede workflows må få adgang til miljøet. Brug `sh factory/memory.sh` som erstatning for `docker compose` ved drift med hukommelse.
+3. Importér og kør 06 manuelt, og kontrollér numre og filer. Importér først derefter den nye 01. Publicér begge efter gennemgang, og behold kun én aktiv 01. Manuel kørsel af 01 kan ændre GitHub.
+4. Test med `node factory/test_memory.cjs`. Kør `python3 factory/demo_memory.py` for at generere en separat, skrivebeskyttet n8n-demo i `.runtime/checks/recall.json`. Den bruger en fiktiv idé om point uden GitHub-adgang og kræver en fyldt graf. Kontrollér både history og prompten, før du vurderer AI-svaret.

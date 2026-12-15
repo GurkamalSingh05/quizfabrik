@@ -1,0 +1,21 @@
+services:
+  n8n:
+    environment:
+      MEMORY_AUTH: ${MEMORY_AUTH:?Run factory/memory.sh first}
+    networks: [default, memory]
+  neo4j:
+    image: neo4j@sha256:11840c0d05d796e092205eea604aec64d447e3f259fb7bde105d0adc14c8dd4f
+    environment:
+      NEO4J_AUTH: neo4j/${MEMORY_PASSWORD:?Missing password}
+      NEO4J_server_memory_heap_initial__size: 128m
+      NEO4J_server_memory_heap_max__size: 256m
+      NEO4J_server_memory_pagecache_size: 64m
+    networks: [memory]
+    volumes:
+      - graph:/data
+    mem_limit: 768m
+networks:
+  memory:
+    internal: true
+volumes:
+  graph:

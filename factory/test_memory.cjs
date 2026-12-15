@@ -1,0 +1,50 @@
+const assert=require('node:assert/strict')
+const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor
+const write=require('../workflows/06_Hukommelse.json')
+const read=require('../workflows/01_Refinement.json')
+const issue={number:7,title:'Robot',body:'Skift farve',updated_at:'T',labels:[{name:'Done'}],author_association:'OWNER'}
+const vector=Array(384).fill(0.1)
+const owner=body=>({body,author_association:'OWNER'})
+const data={
+ 'issues?':[issue,{...issue,number:8,labels:[{name:'Building'}]}],
+ 'pulls?':[{number:9,head:{ref:'issue-7',repo:{full_name:'x'}},base:{ref:'main',repo:{full_name:'x'}},merged_at:'T'}],
+ 'issues/7/comments?':[owner('<!-- quizfabrik:question id -->\nHvilken farve?'),owner('Afvist: Forkert farve'),owner('Blå'),{body:'Ukendt'}],
+ 'pulls/9/files?':[{filename:'quiz/style.css'}]
+}
+let saved
+async function httpRequest({url,body}){
+ if(url.includes('8765')){
+   assert.equal(body.method,'GET')
+   return data[body.path.split('?')[0]+'?']
+ }
+ if(url.includes('11434')) return {embeddings:[vector]}
+ const {statement,parameters}=body.statements[0]
+ if(statement.includes('MERGE (t:Task'))saved=parameters
+ const hit={number:7,title:issue.title,files:saved.files}
+ return {errors:[],results:[{data:[{row:[hit]}]}]}
+}
+async function run(flow,name,json,request=httpRequest){
+ const node=flow.nodes.find(n=>n.name===name)
+ const fn=new AsyncFunction('$env','$json','$input',node.parameters.jsCode)
+ return fn.call({helpers:{httpRequest:request}},{MEMORY_AUTH:'mock'},json,{all:()=>[{json}]})
+}
+async function test(){
+ const pick='Find afsluttede opgaver'
+ const items=await run(write,pick,{known:[]})
+ assert.equal(items.length,1)
+ await run(write,'Gem opgaver og filrelationer',items[0].json)
+ assert.deepEqual(saved.questions,['Hvilken farve?'])
+ assert.deepEqual(saved.reasons,['Forkert farve'])
+ assert.deepEqual(saved.feedback,['Blå'])
+ assert.deepEqual(saved.files,['quiz/style.css'])
+ assert.deepEqual(await run(write,pick,{known:[{number:7,stamp:'T'}]}),[])
+ const input={issue:{...issue,number:42},answers:[]}
+ const recall='Find lignende opgaver'
+ const [result]=await run(read,recall,input)
+ const [out]=await run(read,'Prompt og skabelon',result.json)
+ assert.equal(JSON.parse(out.json.prompt).historik[0].number,7)
+ const [offline]=await run(read,recall,input,()=>{throw Error('offline')})
+ assert.deepEqual(offline.json.history,[])
+ console.log('OK: Done, questions, rejection, files, repeated sync, prompt, offline')
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

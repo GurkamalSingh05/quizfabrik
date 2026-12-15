@@ -18,6 +18,8 @@ const api = async (path, body) => {
 for node in flow['nodes']:
     params = node['parameters']
     code = params.get('jsCode','')
+    if node['name'] == 'Find lignende opgaver':
+        params['jsCode'] = "return [{json:{...$json,history:[],memoryStatus:'Demo'}}]"
     if code.startswith('const call ='):
         params['jsCode'] = fixture + code[code.index('const states='):]
     if node['type'].endswith('.httpRequest'):

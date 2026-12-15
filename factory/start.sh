@@ -3,5 +3,9 @@ set -eu
 set -a
 . ./.env
 set +a
-docker compose -p quizfabrik up -d
+if [ -s .runtime/quizfabrik.memory ]; then
+  sh factory/memory.sh up -d
+else
+  docker compose -p quizfabrik up -d
+fi
 exec python3 -u factory/runner.py
