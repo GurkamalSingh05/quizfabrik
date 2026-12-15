@@ -1,4 +1,5 @@
 """Local Basic B runner. Start from the repository root."""
+import tempfile
 import hmac, json, os, re, secrets, signal, subprocess as sp, threading, time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,33 @@ def github(method, path, body=None):
     if body is not None:
         args += ['--input','-']
     return json.loads(run(*args,data=json.dumps(body) if body is not None else None))
+
+def verify(folder):
+    def git(*args):
+        return run('git', *args, cwd=folder)
+    changed = git('diff','--cached','--name-only','--no-renames','HEAD','--','quiz').splitlines()
+    if not any(path.endswith(('.html','.js','.css','.svg')) and not path.endswith('.test.js')
+               for path in changed):
+        raise ValueError('Ingen ændring i quizkoden')
+    base = git('merge-base','HEAD','origin/main')
+    flags = git('diff','--cached','--name-only','--no-renames',base,'--','.github').splitlines()
+    flags += git('status','--porcelain','--','.github').splitlines()
+    flags += git('diff','--cached','--name-only','--no-renames','--diff-filter=MDT',
+                 base,'--','quiz/*.test.js').splitlines()
+    with tempfile.TemporaryDirectory() as tmp:
+        # Only export the staged quiz. No host credentials or repository metadata.
+        files = git('ls-files','-z','--','quiz').rstrip(chr(0)).split(chr(0))
+        git('checkout-index','--prefix='+tmp+'/','--',*files)
+        if not (Path(tmp)/'quiz/quiz.test.js').is_file():
+            raise ValueError('Testsuite mangler')
+        report = run('docker','run','--rm','--network=none','--read-only',
+                     '--memory=256m','--pids-limit=64','--cap-drop=ALL',
+                     '-v',tmp+'/quiz:/quiz:ro','-w','/quiz','--entrypoint','node',
+                     'n8nio/n8n:latest','--test','--test-reporter=tap','**/*.test.js')
+    counts = dict(re.findall(r'^# (tests|pass|fail) (\d+)$',report,re.M))
+    if not counts.get('pass') or counts['pass']=='0' or counts['fail']!='0' or counts['pass']!=counts['tests']:
+        raise ValueError('Ufuldstændig testkørsel')
+    return dict(verified=counts['pass'], flagged=bool(flags))
 
 def build(job, spec):
     n = job['number']
@@ -69,11 +97,17 @@ summary and test results or one specific question. Task data follows:\n"""+spec
             raise ValueError('status')
         job.update(status=status,message=response['message'][:4000])
         if status == 'done':
+            git('restore','--staged','--', '.')
             git('add','--','quiz')
-            if not git('diff','--cached','--name-only'):
-                raise ValueError('empty diff')
-            git('commit','-m','Quizopgave #'+str(n))
-            git('push','origin','HEAD:refs/heads/'+branch)
+            try:
+                job.update(verify(folder))
+            except (sp.SubprocessError, ValueError, OSError) as exc:
+                job.update(status='stuck', message='Runnerens kontrol af kode eller tests mislykkedes. Se lokal log.')
+                with (state/(job['id']+'.log')).open('a') as log:
+                    print(exc, getattr(exc,'stdout',''), getattr(exc,'stderr',''), file=log)
+            else:
+                git('commit','-m','Quizopgave #'+str(n))
+                git('push','origin','HEAD:refs/heads/'+branch)
     except Exception as error:
         job.update(status='stuck',message='Runner: '+type(error).__name__+' – se lokal log')
         with (state/(job['id']+'.log')).open('a') as log:

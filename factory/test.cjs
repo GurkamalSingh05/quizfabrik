@@ -50,12 +50,13 @@ async function httpRequest({body,url}){
  if(op==='ack')return job={}
  if(path.startsWith('issues?'))return [structuredClone(issue)]
  if(path==='issues/1')return structuredClone(issue)
+ if(path==='issues/42/labels'){prs[0].labels=data.labels;return data.labels}
  if(path.endsWith('/labels'))return issue.labels=data.labels.map(name=>({name}))
  if(path.includes('comments'))return data?thread.push({...owner,...data,id:thread.length+1}):thread
  if(path.startsWith('pulls')){
-   if(data)return prs.push(data)
+   if(data){prs.push(data);return {number:42}}
    const repo={full_name:'demo/quiz'}
-   return prs.map(p=>({head:{ref:p.head,repo},base:{repo},state:p.state||'open',merged_at:p.merged_at}))
+   return prs.map(p=>({number:42,head:{ref:p.head,repo},base:{repo},state:p.state||'open',merged_at:p.merged_at}))
  }
  throw Error(method+path)
 }
@@ -95,10 +96,19 @@ async function test(){
  await step(3,'Stuck')
  issue.labels[0].name='Approved'
  await step(2,'Building')
- job.status='done';job.message='OK'
+ job.status='done';job.message='OK';job.flagged=true;job.verified='13'
  await step(3,'Your QA')
  assert.equal(prs[0].head,'issue-1')
  assert.equal(prs[0].draft,true)
+ assert.match(prs[0].body,/Flagged.*13 beståede/s)
+ assert.deepEqual(prs[0].labels,['Flagged'])
+ issue.labels[0].name='Building'
+ job={id:3,number:1,status:'done',message:'Rettet',verified:'14',flagged:true}
+ prs[0].labels=[]
+ await step(3,'Your QA')
+ assert.equal(prs.length,1)
+ assert.deepEqual(prs[0].labels,['Flagged'])
+ assert.match(thread.at(-1).body,/Flagged.*14 beståede/s)
  await step(3,'Your QA')
  issue.labels[0].name='Building'
  await step(4,'Your QA')
