@@ -1,6 +1,6 @@
 # Quizfabrik
 
-Prototype med isoleret agent (Advanced 2). GitHub Issues er køen. n8n styrer status, og en lokal Python-runner starter Codex CLI. Målet er at bygge en lille dansk semesterquiz med HTML, CSS og JavaScript. [Opgaver og evalueringslog](docs/opgaver.md).
+Prototype med isoleret agent (Advanced 2). GitHub Issues er køen. n8n styrer status, og en lokal Python-runner starter Codex CLI. Produktet er en dansk Git-quiz med fem spørgsmål. Åbn [quiz/index.html](quiz/index.html) lokalt. [Opgaver og evalueringslog](docs/opgaver.md).
 
 ```mermaid
 flowchart LR
@@ -19,6 +19,25 @@ flowchart LR
   U -->|Test, review og merge| P
   P -->|Status| N
 ```
+
+## Aflevering
+
+- [Fem opgaver, issues, pull requests, målinger og kontrolforsøg](docs/opgaver.md)
+- [Systemprompt, JSON-skema og specifikationsskabelon](factory/01_Refinement.js) i noderne Prompt og skabelon og Kontrollér AI-svar
+- [Seks n8n-workflows](workflows/) og [runner](factory/runner.py)
+- [Hukommelsesopslag](factory/recall.js) og [lagring](factory/06_Hukommelse.js)
+
+### Test fra projektroden
+
+```sh
+node --test quiz/quiz.test.js
+node factory/test.cjs
+node factory/test_review.cjs
+node factory/test_memory.cjs
+(cd factory && VERIFY_AGENT=1 VERIFY_DOCKER=1 python3 -m unittest discover)
+```
+
+Sidste linje kræver den lokale Docker-opsætning nedenfor.
 
 ## Lokal opsætning på Mac
 
@@ -78,7 +97,7 @@ Runneren kræver ændringer i quizzens HTML, CSS, SVG eller JavaScript. Den eksp
 
 03 Resultat viser antallet af beståede tests ved oprettelse eller i en ny kommentar ved genkørsel. Ændringer i eksisterende testfiler i forhold til origin/main eller ændringer under .github/ udløser en advarsel og PR-labelen Flagged. Runneren medtager kun quiz/ i sit commit. Flagged kræver menneskelig vurdering. En grøn testkørsel kan stadig overse visuelle fejl.
 
-Test lokalt med `node factory/test.cjs` og `(cd factory && VERIFY_DOCKER=1 python3 -m unittest test_runner test_verify)`. Før aktivering skal Flagged findes som repo-label, Docker være startet og n8nio/n8n:latest være lokalt tilgængeligt. Når køen er tom, opdatér runner og workflow 03 samlet efter review. Testcontaineren isolerer kun testen. Codex kører fortsat på værten.
+Test lokalt med `node factory/test.cjs` og `(cd factory && VERIFY_DOCKER=1 python3 -m unittest test_runner test_verify)`. Før aktivering skal Flagged findes som repo-label, Docker være startet og n8nio/n8n:latest være lokalt tilgængeligt. Når køen er tom, opdatér runner og workflow 03 samlet efter review. I den første testversion kørte Codex på værten. Den nuværende version isolerer også agenten som beskrevet nedenfor.
 
 ## Advanced 2 – isoleret Codex
 
