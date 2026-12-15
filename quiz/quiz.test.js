@@ -178,3 +178,4 @@ for (const [points, choices] of [
     assert.equal(finish.textContent, `Du fik ${points} ud af 5 point`);
   });
 }
+// Kontrol af Flagged
