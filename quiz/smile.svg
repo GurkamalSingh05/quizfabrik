@@ -20,9 +20,20 @@
   <rect x="42" y="56" width="136" height="84" rx="33" fill="#07182e" stroke="#607b99" stroke-width="3"/>
   <g fill="#55ffed" filter="url(#glow)">
     <circle cx="110" cy="17" r="8"/>
-    <rect x="71" y="78" width="15" height="25" rx="7.5"/>
-    <rect x="134" y="78" width="15" height="25" rx="7.5"/>
-    <path d="M19 87v22m182-22v22M96 112q14 17 28 0" fill="none" stroke="#55ffed" stroke-width="5" stroke-linecap="round"/>
+    <style>
+      #happy, #sad { display: none; }
+      #happy:target, #sad:target { display: inline; }
+      :target ~ #default { display: none; }
+    </style>
+    <g fill="none" stroke="#55ffed" stroke-width="5" stroke-linecap="round">
+      <path d="M19 87v22m182-22v22"/>
+      <path id="happy" d="M68 94q10-21 20 0m44 0q10-21 20 0M87 109q23 31 46 0"/>
+      <path id="sad" stroke="#ff7886" d="M68 87l18 9m48 0l18-9M93 124q17-21 34 0"/>
+      <g id="default">
+        <path d="M96 112q14 17 28 0"/>
+        <path stroke-width="15" d="M78.5 85.5v10m63-10v10"/>
+      </g>
+    </g>
   </g>
   <path d="M58 108h10m84 0h10" stroke="#498399" stroke-width="4" stroke-linecap="round"/>
 </svg>
