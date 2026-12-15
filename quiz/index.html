@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Git-quiz</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="quiz.js"></script>
 </head>
 <body data-theme="robot">
   <main>
     <header><strong>GIT-QUIZ</strong><span>SPØRGSMÅL 01</span></header>
     <div class="robot" aria-hidden="true"></div>
     <h1>Hvilken Git-kommando bruges til at vise alle lokale branches?</h1>
-    <button type="button" disabled>git branch</button>
-    <button type="button" disabled>git status</button>
-    <button type="button" disabled>git add</button>
+    <button type="button">git branch<span role="status"></span></button>
+    <button type="button">git status<span role="status"></span></button>
+    <button type="button">git add<span role="status"></span></button>
   </main>
 </body>
 </html>

@@ -69,7 +69,7 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-button:disabled {
+button {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -93,3 +93,17 @@ button::before {
 }
 button:nth-of-type(2)::before { content: "B"; }
 button:nth-of-type(3)::before { content: "C"; }
+
+button:enabled { cursor: pointer; }
+button:enabled:hover { border-color: var(--accent); }
+button span { margin-left: auto; font-size: .9rem; }
+button.correct, button.incorrect { --accent: white; }
+button.correct { background: #107540; }
+button.incorrect { background: #b42335; }
+.robot.correct { --face: url("smile.svg#happy"); }
+.robot.incorrect { --face: url("smile.svg#sad"); }
+
+@media (max-width: 24rem) {
+  button { flex-wrap: wrap; gap: .5rem; padding-inline: .5rem; }
+  button span { font-size: .8rem; }
+}

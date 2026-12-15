@@ -13,16 +13,16 @@ test('viser ét dansk Git-spørgsmål', () => {
   ]);
 });
 
-test('viser tre deaktiverede svar i den angivne rækkefølge', () => {
-  const buttons = [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)];
+test('viser tre aktive svar i den angivne rækkefølge', () => {
+  const buttons = [...html.matchAll(/<button\b([^>]*)>(.*?)<span role="status"><\/span><\/button>/gs)];
   assert.deepEqual(buttons.map(match => match[2]), ['git branch', 'git status', 'git add']);
   for (const [, attributes] of buttons) {
-    assert.match(attributes, /\sdisabled(?:\s|$)/);
+    assert.doesNotMatch(attributes, /\sdisabled(?:\s|$)/);
   }
 });
 
-test('har ingen navigation, klikfunktion eller point', () => {
-  assert.doesNotMatch(html, /<(?:a|nav|form|script)\b|\sonclick\s*=|\b(?:point|score)\b/i);
+test('har ingen navigation eller point', () => {
+  assert.doesNotMatch(html, /<(?:a|nav|form)\b|\sonclick\s*=|\b(?:point|score)\b/i);
 });
 
 const css = readFileSync(join(__dirname, 'style.css'), 'utf8');
@@ -45,3 +45,45 @@ test('viser mærkerne A, B og C via CSS', () => {
   const labels = [...css.matchAll(/button[^{}]*::before\s*\{\s*content: "(.)"/g)];
   assert.deepEqual(labels.map(match => match[1]), ['A', 'B', 'C']);
 });
+
+const { runInNewContext } = require('node:vm');
+const script = readFileSync(join(__dirname, 'quiz.js'), 'utf8');
+
+for (const [index, result, feedback, face] of [
+  [0, 'correct', 'Rigtigt!', 'happy'],
+  [1, 'incorrect', 'Forkert!', 'sad'],
+  [2, 'incorrect', 'Forkert!', 'sad'],
+]) {
+  const commands = ['git branch', 'git status', 'git add'];
+  test(`${commands[index]} giver ${feedback} og låser alle svar`, () => {
+    assert.match(html, /<script defer src="quiz.js"><\/script>/);
+    const robot = { classList: new Set() };
+    const buttons = commands.map(textContent => ({
+      textContent, disabled: false, classList: new Set(),
+      span: { textContent: '' },
+      querySelector(selector) { return this[selector]; },
+      addEventListener(event, handler) { this[event] = handler; },
+    }));
+    runInNewContext(script, { document: {
+      querySelectorAll: selector => selector === 'button' && buttons,
+      querySelector: selector => selector === '.robot' && robot,
+    } });
+
+    buttons[index].click();
+    function checkResult() {
+      assert.deepEqual([...robot.classList], [result]);
+      buttons.forEach((button, i) => {
+        assert.equal(button.disabled, true);
+        assert.deepEqual([...button.classList], i === index ? [result] : []);
+        assert.equal(button.span.textContent, i === index ? feedback : '');
+      });
+    }
+    checkResult();
+    for (const button of buttons) {
+      button.click();
+      checkResult();
+    }
+    assert.ok(css.includes(`.robot.${result} { --face: url("smile.svg#${face}")`));
+    assert.ok(readFileSync(join(__dirname, 'smile.svg'), 'utf8').includes(`id="${face}"`));
+  });
+}
