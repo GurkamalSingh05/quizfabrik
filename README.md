@@ -1,6 +1,6 @@
 # Quizfabrik
 
-Prototype til Basic B. GitHub Issues er køen. n8n styrer status, og en lokal Python-runner starter Codex CLI. Målet er at bygge en lille dansk semesterquiz med HTML, CSS og JavaScript. [Opgaver og evalueringslog](docs/opgaver.md).
+Prototype med isoleret agent (Advanced 2). GitHub Issues er køen. n8n styrer status, og en lokal Python-runner starter Codex CLI. Målet er at bygge en lille dansk semesterquiz med HTML, CSS og JavaScript. [Opgaver og evalueringslog](docs/opgaver.md).
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,9 @@ flowchart LR
   G <-->|Polling via lokal GitHub-adapter| N[n8n]
   N <-->|Opgave og forslag| O[Ollama Qwen3 4B]
   N <-->|HTTP start, result, ack| R[Python-runner]
-  R -->|Egen klon på issue-N| C[Codex CLI]
+  R -->|Opgave og udvalgte quizfiler via stdin| C[Codex CLI i Docker uden netværk]
+  C -->|Modelkald via stdout| R
+  R <-->|Fast lokalt endpoint| Q[Ollama Qwen2.5 1.5B]
   C -->|done, question, stuck| R
   R -->|Push branch| G
   N -->|Opret kladde| P[GitHub PR]
@@ -18,10 +20,10 @@ flowchart LR
 
 ## Lokal opsætning på Mac
 
-Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+ og Codex CLI på PATH. Kør fra projektroden. Brug kun din egen GitHub-konto. Tjek at main indeholder projektfilerne før første push.
+Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+. Kør fra projektroden. Brug kun din egen GitHub-konto. Tjek at main indeholder projektfilerne før første push.
 
-1. Log på med `gh auth login` og `codex login`. Hent modellen med `ollama pull qwen3:4b`.
-2. `python3 factory/setup.py` opretter et offentligt repo ved første kørsel og sætter ni labels. Kontrollér origin først.
+1. Log på med `gh auth login`. Byg agenten fra projektroden med `docker build -t quizfabrik-agent:1 factory/isolated`. Hent modellerne med `ollama pull qwen3:4b` til refinement og `ollama pull qwen2.5:1.5b` til Codex.
+2. `python3 factory/setup.py` opretter et offentligt repo ved første kørsel og sætter ti labels. Kontrollér origin først.
 3. Hvis .env mangler, kør `(umask 077; printf 'FACTORY_KEY=%s\n' "$(openssl rand -hex 32)" > .env)`. Hold filen privat.
 4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de fire flows. Start med `sh factory/start.sh`. Hold terminalen åben.
 5. Opret din lokale ejerkonto på http://localhost:5678 og publicér de fire Quiz-workflows efter gennemgang. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
@@ -31,7 +33,7 @@ Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+ og Codex CLI på PAT
 Brug **én statuslabel ad gangen**. Kun ejeren må godkende. Brug et personligt repo uden andre med skriverettigheder. Arbejd i rækkefølge og merge afhængigheder før næste godkendelse.
 
 1. **Refinement** læser Ideas hvert minut og skifter til Refining. [Prompt](factory/prompt.txt) og [skema](factory/01_Refinement.js) adskiller mål, formål og afgrænsning fra observerbare kriterier og åbne spørgsmål. Det gør antagelser synlige inden godkendelse. Kommentér under Ready for approval for en ny version. Læs altid forslaget kritisk.
-2. **Start** finder Approved og sætter Building. Runneren låser en plads og svarer straks. Codex arbejder i en separat klon i .runtime. Kun ændringer under quiz/ tilføjes af runneren. Arbejdet fra et afbrudt forsøg pushes ikke.
+2. **Start** finder Approved og sætter Building. Runneren låser en plads og svarer straks. Runneren beholder klonen i .runtime og sender et udsnit til Codex i Docker. Kun ændringer under quiz/ tilføjes af runneren. Arbejdet fra et afbrudt forsøg pushes ikke.
 3. **Resultat** henter resultatet. Ved Waiting for you giver dit svar på issuet tilladelse til genstart via Approved. Ved Stuck læser du loggen i .runtime og vælger selv Approved eller lukning. Timeout for Codex er 30 minutter. Et vellykket svar giver en kladde-PR og Your QA.
 4. **QA** ser efter merge eller lukket issue og sætter Done. Gennemgå diff, kør test og afprøv i browseren før du selv merger. Ved afvisning luk også issuet. Ved rettelse kommentér på issuet og sæt Approved igen.
 
@@ -64,7 +66,7 @@ De rigtige workflows deler tilstand via GitHub og runneren. Hvert workflow start
 
 `node factory/test.cjs` tester workflowkoden med simulerede API-svar. `REAL_MODEL=1 node factory/test.cjs` bruger lokal Ollama med en fiktiv idé. Ingen af disse kørsler tæller som eksamensopgaver.
 
-Denne Basic B-version bruger gh på værten som adapter for n8n. Nøglen i .env giver adgang til adapteren. Importér kun betroede workflows, da de kan læse miljøet. Runneren lytter på loopback. Codex bruger workspace-write under din konto. Det giver ikke Advanced-isolation. Hold hemmeligheder ude af repo, issues og logs. Del aldrig .runtime eller .env.
+Runneren bruger gh på værten som adapter for n8n. Nøglen i .env giver adgang til adapteren. Importér kun betroede workflows, da de kan læse miljøet. Runneren lytter på loopback. Hold hemmeligheder ude af repo, issues og logs. Del aldrig .runtime eller .env.
 
 Prototypen læser højst 100 issues, PR'er og kommentarer pr. opslag. Ved nedbrud mellem Building og jobstart skal du kontrollere runneren og manuelt genindsætte opgaven i køen. Kun ét runner-program må være startet. Lokale kloner og logs bevares til fejlsøgning.
 
@@ -75,3 +77,17 @@ Runneren kræver ændringer i quizzens HTML, CSS, SVG eller JavaScript. Den eksp
 03 Resultat viser antallet af beståede tests ved oprettelse eller i en ny kommentar ved genkørsel. Ændringer i eksisterende testfiler i forhold til origin/main eller ændringer under .github/ udløser en advarsel og PR-labelen Flagged. Runneren medtager kun quiz/ i sit commit. Flagged kræver menneskelig vurdering. En grøn testkørsel kan stadig overse visuelle fejl.
 
 Test lokalt med `node factory/test.cjs` og `(cd factory && VERIFY_DOCKER=1 python3 -m unittest test_runner test_verify)`. Før aktivering skal Flagged findes som repo-label, Docker være startet og n8nio/n8n:latest være lokalt tilgængeligt. Når køen er tom, opdatér runner og workflow 03 samlet efter review. Testcontaineren isolerer kun testen. Codex kører fortsat på værten.
+
+## Advanced 2 – isoleret Codex
+
+Byg imaget som angivet ovenfor ved hver ændring i factory/isolated. Kør fra projektroden:
+
+```sh
+(cd factory && VERIFY_AGENT=1 VERIFY_DOCKER=1 python3 -m unittest test_runner test_verify test_isolation)
+```
+
+Runneren starter en kortlivet container som uid 1000 med skrivebeskyttet rodfilsystem og midlertidigt arbejdsområde. Docker bruger `--network=none` uden delte mapper. Kun loopback findes i containeren. En intern HTTP-bro formidler Codex-kald over standard input/output. Værten vælger altid lokal Qwen2.5 1.5B på 127.0.0.1:11434/v1/responses. Agenten modtager hverken Git-klonen, Docker-socket eller værtens login. GitHub-adapteren og push bliver hos runneren.
+
+Codex kører i read-only og leverer strukturerede tekstrettelser. Broen kræver entydige tekstmatch. Runneren validerer filnavne og filtyper før skrivning. Derefter kører den den samlede testsuite i en separat container før push. Ved fejl stopper jobbet uden automatisk skift til en agent på værten. Kontrollér stadig ændringerne manuelt.
+
+Begrænsning på denne Mac: Angiv relevante eksisterende filnavne i opgaven, fx style.css. Uden navne vælges index.html og quiz.js. Samlet opgave og udvalgt filtekst over 8.000 tegn udløser et afklaringsspørgsmål. Grænsen er et skøn, ikke en tokenmåling. Nye filer, undermapper og sletning understøttes ikke i denne version. Brug korte, præcise opgaver. Den lokale model kan fejle eller levere ugyldig JSON.
