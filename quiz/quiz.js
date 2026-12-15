@@ -39,6 +39,7 @@ const questions = [
 ];
 
 let index = 0;
+let score = 0;
 
 function showQuestion() {
   const question = questions[index];
@@ -62,19 +63,30 @@ answers.forEach((answer, i) => {
 
     const question = questions[index];
     const correct = question.options[i] === question.correct;
+    if (correct) score++;
     const result = correct ? 'correct' : 'incorrect';
     answer.classList.add(result);
     robot.classList.add(result);
     answer.querySelector('span').textContent = correct ? 'Rigtigt!' : 'Forkert!';
-    if (index === questions.length - 1) finish.textContent = 'Quiz afsluttet';
-    else next.hidden = false;
+    if (index === questions.length - 1) next.textContent = 'Se resultat';
+    next.hidden = false;
   });
 });
 
 next.addEventListener('click', () => {
   if (next.hidden) return;
-  index++;
-  showQuestion();
+  if (index === questions.length - 1) {
+    next.hidden = true;
+    progress.hidden = true;
+    for (const button of answers) button.hidden = true;
+    document.body.dataset.theme = 'robot';
+    robot.className = 'robot';
+    heading.textContent = 'Quiz afsluttet';
+    finish.textContent = `Du fik ${score} ud af ${questions.length} point`;
+  } else {
+    index++;
+    showQuestion();
+  }
   heading.focus();
 });
 

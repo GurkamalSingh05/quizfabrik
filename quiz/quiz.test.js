@@ -77,7 +77,7 @@ function startQuiz() {
   }));
   const body = { dataset: {} };
   const nodes = {
-    '.robot': element(), 'header span': element(), '#next': element(), '#finish': element(),
+    '.robot': element(), 'header span': element(), '#next': element('Næste'), '#finish': element(),
     h1: element(html.match(/<h1[^>]*>(.*?)<\/h1>/)[1]),
   };
   runInNewContext(script, { document: {
@@ -134,12 +134,47 @@ for (const choice of [0, 1, 2]) {
         assert.equal(button.className, i === choice ? result : '');
         assert.equal(button.span.textContent, i !== choice ? '' : correct ? 'Rigtigt!' : 'Forkert!');
       });
-      assert.equal(next.hidden, index === 4);
-      assert.equal(quiz['#finish'].textContent, index === 4 ? 'Quiz afsluttet' : '');
+      assert.equal(next.hidden, false);
+      assert.equal(next.textContent, index === 4 ? 'Se resultat' : 'Næste');
+      assert.equal(quiz['#finish'].textContent, '');
+      assert.notEqual(quiz.h1.textContent, 'Quiz afsluttet');
+      assert.equal(quiz.body.dataset.theme, theme);
+      assert.ok(quiz.buttons.every(button => !button.hidden));
       next.click();
     });
     assert.equal(prompts.size, 5);
-    assert.equal(quiz.body.dataset.theme, 'ai');
+    assert.equal(quiz.body.dataset.theme, 'robot');
+    assert.equal(quiz.h1.textContent, 'Quiz afsluttet');
+    assert.equal(quiz['header span'].hidden, true);
+    assert.equal(next.hidden, true);
+    assert.ok(quiz.buttons.every(button => button.hidden));
     assert.ok(quiz.buttons.every(button => button.disabled));
+  });
+}
+
+for (const [points, choices] of [
+  [0, [1, 2, 0, 1, 2]],
+  [3, [0, 2, 2, 1, 1]],
+  [5, [0, 1, 2, 0, 1]],
+]) {
+  test(`viser først ${points} point ved klik på Se resultat og tæller kun første valg`, () => {
+    const quiz = startQuiz();
+    const next = quiz['#next'];
+    const finish = quiz['#finish'];
+    choices.forEach((choice, index) => {
+      next.click();
+      assert.equal(quiz['header span'].textContent, `Spørgsmål ${index + 1} af 5`);
+      assert.equal(finish.textContent, '');
+      quiz.buttons[choice].click();
+      quiz.buttons[choice].click();
+      for (const button of quiz.buttons) button.click();
+      assert.equal(finish.textContent, '');
+      if (index < 4) next.click();
+    });
+    assert.equal(next.textContent, 'Se resultat');
+    next.click();
+    assert.equal(finish.textContent, `Du fik ${points} ud af 5 point`);
+    next.click();
+    assert.equal(finish.textContent, `Du fik ${points} ud af 5 point`);
   });
 }
