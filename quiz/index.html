@@ -9,12 +9,14 @@
 </head>
 <body data-theme="robot">
   <main>
-    <header><strong>GIT-QUIZ</strong><span>SPØRGSMÅL 01</span></header>
+    <header><strong>GIT-QUIZ</strong><span>Spørgsmål 1 af 5</span></header>
     <div class="robot" aria-hidden="true"></div>
-    <h1>Hvilken Git-kommando bruges til at vise alle lokale branches?</h1>
+    <h1 tabindex="-1">Hvilken Git-kommando bruges til at vise alle lokale branches?</h1>
     <button type="button">git branch<span role="status"></span></button>
     <button type="button">git status<span role="status"></span></button>
     <button type="button">git add<span role="status"></span></button>
+    <button type="button" id="next" hidden>Næste</button>
+    <strong id="finish" role="status"></strong>
   </main>
 </body>
 </html>

@@ -20,7 +20,7 @@ body {
   place-items: center;
   background-color: var(--night);
   background-image: var(--pattern);
-  background-size: 36px 36px;
+  background-size: var(--tile, 36px 36px);
   color: #f3f9ff;
   font-family: system-ui, sans-serif;
 }
@@ -57,6 +57,7 @@ header span {
 
 .robot {
   height: clamp(7rem, 22svh, 11rem);
+  filter: hue-rotate(var(--rotation, 0deg));
   background: var(--face) center / contain no-repeat;
 }
 
@@ -83,7 +84,7 @@ button {
   opacity: 1;
 }
 
-button::before {
+button:not(#next)::before {
   content: "A";
   padding: .4em .65em;
   border-radius: .5em;
@@ -106,4 +107,55 @@ button.incorrect { background: #b42335; }
 @media (max-width: 24rem) {
   button { flex-wrap: wrap; gap: .5rem; padding-inline: .5rem; }
   button span { font-size: .8rem; }
+}
+
+body { --face: url("smile.svg"); }
+header span { text-transform: uppercase; }
+[hidden], #finish:empty { display: none; }
+#next, #finish {
+  justify-content: center;
+  text-align: center;
+  color: var(--accent);
+  font-weight: bold;
+  padding: .8rem;
+}
+#next { background: var(--light); }
+
+[data-theme="space"] {
+  --night: #100b26;
+  --panel: #211540;
+  --accent: #d7adff;
+  --light: #b778ff40;
+  --rotation: 98deg;
+  --pattern: radial-gradient(circle at 20% 30%, #fff9 1px, transparent 1.5px),
+    radial-gradient(circle at 70% 65%, #ca99ff99 1.5px, transparent 2px);
+  --tile: 63px 81px, 107px 97px;
+}
+[data-theme="terminal"] {
+  --night: #031810;
+  --panel: #09291c;
+  --accent: #80ff9e;
+  --light: #4aff8733;
+  --rotation: -43deg;
+  --pattern: repeating-linear-gradient(#52ff8a12 0 1px, transparent 1px 6px);
+}
+[data-theme="energy"] {
+  --night: #201008;
+  --panel: #391e11;
+  --accent: #ffba68;
+  --light: #ff872e40;
+  --rotation: -149deg;
+  --pattern: repeating-linear-gradient(135deg, #ff932418 0 3px, transparent 3px 18px);
+  --tile: 100% 100%;
+}
+[data-theme="ai"] {
+  --night: #200b20;
+  --panel: #381332;
+  --accent: #ff98dc;
+  --light: #ff52b840;
+  --rotation: 155deg;
+  --pattern: radial-gradient(circle, #ff91d466 2px, transparent 3px),
+    linear-gradient(45deg, transparent 49%, #ff91d41a 49% 51%, transparent 51%),
+    linear-gradient(-45deg, transparent 49%, #ff91d41a 49% 51%, transparent 51%);
+  --tile: 54px 54px;
 }
