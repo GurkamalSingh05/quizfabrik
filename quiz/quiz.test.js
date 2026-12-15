@@ -41,9 +41,16 @@ test('robottemaet bruger en lokal SVG og et gitter', () => {
   assert.match(readFileSync(join(__dirname, 'smile.svg'), 'utf8'), /^<svg\b/);
 });
 
-test('viser mærkerne A, B og C via CSS', () => {
-  const labels = [...css.matchAll(/button[^{}]*::before\s*\{\s*content: "(.)"/g)];
-  assert.deepEqual(labels.map(match => match[1]), ['A', 'B', 'C']);
+test('giver hvert svar sit eget bogstav uden at mærke Næste', () => {
+  const rules = [...css.matchAll(/([^{}]+)::before\s*\{[^}]*content:\s*"(.)"/g)];
+  assert.deepEqual(rules.map(([, selector, letter]) => [selector.trim(), letter]), [
+    ['button:nth-of-type(1)', 'A'],
+    ['button:nth-of-type(2)', 'B'],
+    ['button:nth-of-type(3)', 'C'],
+  ]);
+  const buttons = [...html.matchAll(/<button\b([^>]*)>/g)];
+  assert.equal(buttons.length, 4);
+  assert.match(buttons[3][1], /id="next"/);
 });
 
 const { runInNewContext } = require('node:vm');
