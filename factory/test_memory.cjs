@@ -23,21 +23,34 @@ async function httpRequest({url,body}){
  const hit={number:7,title:issue.title,files:saved.files}
  return {errors:[],results:[{data:[{row:[hit]}]}]}
 }
-async function run(flow,name,json,request=httpRequest){
+async function run(flow,name,json,request=httpRequest,source=[]){
  const node=flow.nodes.find(n=>n.name===name)
- const fn=new AsyncFunction('$env','$json','$input',node.parameters.jsCode)
- return fn.call({helpers:{httpRequest:request}},{MEMORY_AUTH:'mock'},json,{all:()=>[{json}]})
+ const fn=new AsyncFunction('$env','$json','$input','$',node.parameters.jsCode)
+ return fn.call({helpers:{httpRequest:request}},{MEMORY_AUTH:'mock'},json,{all:()=>[{json}]},()=>({itemMatching:i=>source[i]}))
 }
 async function test(){
- const pick='Find afsluttede opgaver'
+ const pick='Find ændrede Done-opgaver'
  const items=await run(write,pick,{known:[]})
- assert.equal(items.length,1)
- await run(write,'Gem opgaver og filrelationer',items[0].json)
+ assert.equal(items[0].json.changed,true)
+ assert.equal(items[0].json.tasks.length,1)
+ const [details]=await run(write,'Hent filer og kommentarer',items[0].json)
+ const prepared=await run(write,'Saml spørgsmål og feedback',details.json)
+ const save=json=>run(write,'Gem i Neo4j',json,httpRequest,prepared)
+ await assert.rejects(save({embeddings:[[1]]}),/Ugyldig vektor/)
+ assert.equal(saved,undefined)
+ await save({embeddings:[vector]})
+ assert.equal(saved.number,7)
+ assert.deepEqual(saved.vector,vector)
+ assert.equal(saved.pr,9)
+ assert.equal(saved.outcome,'merged')
  assert.deepEqual(saved.questions,['Hvilken farve?'])
  assert.deepEqual(saved.reasons,['Forkert farve'])
  assert.deepEqual(saved.feedback,['Blå'])
  assert.deepEqual(saved.files,['quiz/style.css'])
- assert.deepEqual(await run(write,pick,{known:[{number:7,stamp:'T'}]}),[])
+ assert.deepEqual(await run(write,pick,{known:[{number:7,stamp:'T'}]}),[{json:{tasks:[],changed:false}}])
+ const [changed]=await run(write,pick,{known:[{number:7,stamp:'old'}]})
+ assert.equal(changed.json.changed,true)
+ assert.equal(write.connections['Noget nyt?'].main[1][0].node,'Allerede ajour')
  const input={issue:{...issue,number:42},answers:[]}
  const recall='Find lignende opgaver'
  const [result]=await run(read,recall,input)
