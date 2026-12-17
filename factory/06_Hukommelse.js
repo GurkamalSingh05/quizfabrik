@@ -1,5 +1,5 @@
 const {read,node,decision,code,start,finish,link}=require('./graph')
-const db=read('memory.js').split('const embed=')[0]
+const db=read('memory.js')+'\n'
 const init=code('Klargør Neo4j',240,80,db+`
 if(!$env.MEMORY_AUTH) throw Error('Neo4j er ikke konfigureret')
 await query('CREATE CONSTRAINT task_number IF NOT EXISTS FOR (t:Task) REQUIRE t.number IS UNIQUE')

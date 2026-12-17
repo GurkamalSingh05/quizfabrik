@@ -8,9 +8,9 @@ const read = file => fs.readFileSync(__dirname+'/'+file,'utf8').trim()
 const common = read('common.js')
 const id = name => createHash('sha256').update(flow.id+'/'+name).digest('hex')
   .slice(0,32).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5')
-function node(name,kind,version,x,y,parameters,notes){
+function node(name,kind,version,x,y,parameters,notes,settings={}){
   flow.nodes.push({id:id(name),name,type:'n8n-nodes-base.'+kind,typeVersion:version,
-    position:[x,y],parameters,notes})
+    position:[x,y],parameters,notes,...settings})
   return name
 }
 function code(name,x,y,jsCode,notes,bridge=false){

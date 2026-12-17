@@ -26,7 +26,7 @@ async function httpRequest({url,body}){
 async function run(flow,name,json,request=httpRequest,source=[]){
  const node=flow.nodes.find(n=>n.name===name)
  const fn=new AsyncFunction('$env','$json','$input','$',node.parameters.jsCode)
- return fn.call({helpers:{httpRequest:request}},{MEMORY_AUTH:'mock'},json,{all:()=>[{json}]},()=>({itemMatching:i=>source[i]}))
+ return fn.call({helpers:{httpRequest:request}},{MEMORY_AUTH:'mock'},json,{all:()=>[{json}]},()=>({itemMatching:i=>source[i],first:()=>source[0]}))
 }
 async function test(){
  const pick='Find ændrede Done-opgaver'
@@ -53,10 +53,25 @@ async function test(){
  assert.equal(write.connections['Noget nyt?'].main[1][0].node,'Allerede ajour')
  const input={issue:{...issue,number:42},answers:[]}
  const recall='Find lignende opgaver'
- const [result]=await run(read,recall,input)
+ const rank='Vælg op til tre opgaver'
+ const lookup=async (data,request=httpRequest)=>{
+   const [hits]=await run(read,recall,data,request,[{json:input}])
+   return (await run(read,rank,hits.json))[0]
+ }
+ const result=await lookup({embeddings:[vector]})
+ assert.equal(result.json.memoryStatus,'OK')
+ const [sorted]=await run(read,rank,{...input,candidates:[0.85,0.84,0.83,0.82].map((score,i)=>({title:i===3?'Robot':'Quiz',score}))})
+ assert.equal(sorted.json.history.length,3)
+ assert.equal(sorted.json.history[0].title,'Robot')
  const [out]=await run(read,'Prompt og skabelon',result.json)
  assert.equal(JSON.parse(out.json.prompt).historik[0].number,7)
- const [offline]=await run(read,recall,input,()=>{throw Error('offline')})
+ const offline=await lookup({embeddings:[vector]},()=>{throw Error('offline')})
+ for(const data of [{error:'offline'},{embeddings:[[1]]}]){
+   const fallback=await lookup(data)
+   assert.deepEqual(fallback.json.history,[])
+   const [prompt]=await run(read,'Prompt og skabelon',fallback.json)
+   assert.deepEqual(JSON.parse(prompt.json.prompt),{titel:issue.title,ide:issue.body,svar:[]})
+ }
  assert.deepEqual(offline.json.history,[])
  console.log('OK: Done, questions, rejection, files, repeated sync, prompt, offline')
 }
