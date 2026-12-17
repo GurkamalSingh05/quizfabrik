@@ -22,12 +22,21 @@ const resume=code('Tilbage til Approved',980,-160,`await move($json.issue,'Appro
 return output('Genoptager #'+$json.issue.number)`,'Genoptag arbejdet med ejerens svar. Nye forslag kræver manuel godkendelse.',true)
 const mark=code('Sæt Refining',980,180,`const {issue,answers,saved}=$json
 if(state(issue)!=='Refining') await move(issue,'Refining')
-return [{json:{issue:{...issue,labels:[{name:'Refining'}]},answers,saved}}]`,
+return [{json:{issue:{...issue,labels:[{name:'Refining'}]},answers,saved,useMemory:Boolean($env.MEMORY_AUTH),history:[]}}]`,
   'Kontrollér status igen før ændring. Andre labels bevares på GitHub.',true)
 const saved=decision('Forslag allerede gemt?',1220,180,'saved','Ved afbrudt kørsel kan kommentaren allerede være gemt. Undgå dubletter.')
-const recall=code('Find lignende opgaver',950,460,read('memory.js')+'\n'+read('recall.js'),
-  'Find tidligere opgaver med vektorsøgning og følg grafens filrelationer.')
-const prompt=code('Prompt og skabelon',1220,460,`const system=[${read('prompt.txt').split('\n').map(line=>JSON.stringify(line)).join(',\n  ')}].join('\\n')
+const enabled=decision('Hukommelse aktiv?',240,700,'useMemory','Uden Neo4j går idéen direkte til prompten.')
+const embedding=node('Lav embedding med Ollama','httpRequest',4.2,480,480,{
+  method:'POST',url:'http://host.docker.internal:11434/api/embed',
+  sendBody:true,specifyBody:'json',
+  jsonBody:"={{ { model: 'all-minilm:22m', input: [$json.issue.title, $json.issue.body, ...$json.answers].join(' ').slice(0,900), keep_alive: '1m' } }}",
+  options:{timeout:30000}
+},'Gør idéen og ejerens svar søgbare med samme model som i 06.',{onError:'continueRegularOutput'})
+const recall=code('Find lignende opgaver',720,480,read('memory.js')+'\n'+read('recall.js'),
+  'Find op til seks opgaver i Neo4j og følg forbindelser til ændrede filer.')
+const rank=code('Vælg op til tre opgaver',960,480,read('rank.js'),
+  'Prioritér lighed og fælles ord. Ved fejl fortsætter idéen uden historik.')
+const prompt=code('Prompt og skabelon',1220,700,`const system=[${read('prompt.txt').split('\n').map(line=>JSON.stringify(line)).join(',\n  ')}].join('\\n')
 const {issue,answers,history}=$json
 const text={type:'string',minLength:1}
 const list={type:'array',items:text}
@@ -38,11 +47,11 @@ return [{json:{
   options:{temperature:0.1,num_predict:650},
   format:{type:'object',properties,required:Object.keys(properties)}
 }}]`, 'Systemprompten er fast. Titel, idé og ejerens svar er data. JSON Schema beskriver svaret.')
-const model=node('Spørg Qwen3 via Ollama','httpRequest',4.2,1470,460,{
+const model=node('Spørg Qwen3 via Ollama','httpRequest',4.2,1470,700,{
   method:'POST',url:'http://host.docker.internal:11434/api/generate',sendBody:true,
   specifyBody:'json',jsonBody:'={{ $json }}',options:{timeout:120000}
 },'Send kun prompt, opgavedata og skema til den lokale model.')
-const format=code('Kontrollér AI-svar',1720,460,`const a=JSON.parse($json.response)
+const format=code('Kontrollér AI-svar',1720,700,`const a=JSON.parse($json.response)
 const text=x=>typeof x==='string' && x.trim().length>0
 const list=x=>Array.isArray(x) && x.every(text)
 if(!text(a.maal)||!text(a.formaal)||!list(a.kriterier)||a.kriterier.length<2||
@@ -53,7 +62,7 @@ const body=['<!-- quizfabrik:spec -->','## Forslag',a.maal,'','**Formål** '+a.f
   '','**Ramme fra det oprindelige issue** '+(issue.body||issue.title),
   '','### Acceptkriterier',bullets(a.kriterier),'','### Spørgsmål',bullets(a.spoergsmaal)].join('\\n')
 return [{json:{issue,body}}]`, 'Tjek format og antal kriterier. Ejeren vurderer indholdet.')
-const comment=code('Skriv forslag på GitHub',1970,460,`const {issue,body}=$json
+const comment=code('Skriv forslag på GitHub',1970,700,`const {issue,body}=$json
 await post(issue,body)
 return [{json:{issue}}]`,'Gem forslaget som kommentar på det oprindelige issue.',true)
 const ready=code('Ready for approval',2220,160,`await move($json.issue,'Ready for approval')
@@ -65,8 +74,12 @@ link(route,resume)
 link(route,mark,1)
 link(mark,saved)
 link(saved,ready)
-link(saved,recall,1)
-link(recall,prompt)
+link(saved,enabled,1)
+link(enabled,embedding)
+link(enabled,prompt,1)
+link(embedding,recall)
+link(recall,rank)
+link(rank,prompt)
 link(prompt,model)
 link(model,format)
 link(format,comment)

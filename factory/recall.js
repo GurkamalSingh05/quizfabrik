@@ -1,7 +1,8 @@
-const {issue,answers}=$json
-if(!$env.MEMORY_AUTH) return [{json:{...$json,history:[],memoryStatus:'Slået fra'}}]
+const input=$('Sæt Refining').first().json
+const issue=input.issue
 try{
-  const vector=await embed([issue.title,issue.body,...answers].join(' '))
+  const vector=$json.embeddings?.[0]
+  if(!Array.isArray(vector)||vector.length!==384||!vector.every(Number.isFinite)) throw Error('Ugyldig vektor')
   const candidates=await query([
     "CALL db.index.vector.queryNodes('quiz_tasks',6,$vector) YIELD node AS t,score",
     'WHERE t.number<>$number AND score>=0.60',
@@ -13,12 +14,7 @@ try{
     'feedback:left(last(t.feedback),200),reason:left(last(t.reasons),180),score:round(score,3)} AS hit',
     'ORDER BY hit.score DESC LIMIT 6'
   ].join(' '),{vector,number:issue.number})
-  // Prefer shared topic words when the small embedding model ranks Danish titles closely.
-  const words=s=>new Set(s.toLowerCase().match(/[a-zæøå]{4,}/g)||[])
-  const terms=words(issue.title+' '+issue.body)
-  const rank=t=>t.score+0.08*[...words(t.title)].filter(w=>terms.has(w)).length
-  const history=candidates.sort((a,b)=>rank(b)-rank(a)).slice(0,3)
-  return [{json:{...$json,history,memoryStatus:'OK'}}]
+  return [{json:{...input,candidates}}]
 }catch(error){
-  return [{json:{...$json,history:[],memoryStatus:'Opslag fejlede – fortsætter uden historik'}}]
+  return [{json:{...input,history:[],memoryStatus:'Opslag fejlede – fortsætter uden historik'}}]
 }

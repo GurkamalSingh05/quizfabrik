@@ -18,12 +18,12 @@ const api = async (path, body) => {
 for node in flow['nodes']:
     params = node['parameters']
     code = params.get('jsCode','')
-    if node['name'] == 'Find lignende opgaver':
-        params['jsCode'] = "return [{json:{...$json,history:[],memoryStatus:'Demo'}}]"
+    if node['name'] == 'Sæt Refining':
+        params['jsCode'] = code = code.replace('Boolean($env.MEMORY_AUTH)', 'false')
     if code.startswith('const call ='):
         params['jsCode'] = fixture + code[code.index('const states='):]
     if node['type'].endswith('.httpRequest'):
-        assert params['url']=='http://host.docker.internal:11434/api/generate'
+        assert params['url'] in ('http://host.docker.internal:11434/api/generate','http://host.docker.internal:11434/api/embed')
     node['id']='demo-'+node['id']
 data = json.dumps(flow, ensure_ascii=False, indent=2)
 assert '8765' not in data and 'FACTORY_KEY' not in data
