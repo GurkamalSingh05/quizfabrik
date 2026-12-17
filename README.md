@@ -6,7 +6,7 @@ Prototype med isoleret agent (Advanced 2). GitHub Issues er køen. n8n styrer st
 flowchart LR
   U[Studerende] -->|Idé, svar og Approved| G[GitHub Issues]
   G <-->|Polling via lokal GitHub-adapter| N[n8n]
-  N <-->|06 gemmer, 01 søger| M[Neo4j]
+  N <-->|06 gemmer, 01 og 07 søger| M[Neo4j]
   N <-->|Vektorer| E[Ollama all-minilm]
   N <-->|Opgave og forslag| O[Ollama Qwen3 4B]
   N <-->|HTTP start, result, ack| R[Python-runner]
@@ -14,6 +14,7 @@ flowchart LR
   C -->|Modelkald via stdout| R
   R <-->|Fast lokalt endpoint| Q[Ollama Qwen2.5 1.5B]
   C -->|done, question, stuck| R
+  R -->|07 MCP med separat nøgle| N
   R -->|Push branch| G
   N -->|Opret kladde| P[GitHub PR]
   U -->|Test, review og merge| P
@@ -46,8 +47,8 @@ Brug Docker Desktop, Ollama, Git, gh, Python 3.9+, Node 22+. Kør fra projektrod
 1. Log på med `gh auth login`. Byg agenten fra projektroden med `docker build -t quizfabrik-agent:1 factory/isolated`. Hent modellerne med `ollama pull qwen3:4b` til refinement og `ollama pull qwen2.5:1.5b` til Codex.
 2. `python3 factory/setup.py` opretter et offentligt repo ved første kørsel og sætter ti labels. Kontrollér origin først.
 3. Hvis .env mangler, kør `(umask 077; printf 'FACTORY_KEY=%s\n' "$(openssl rand -hex 32)" > .env)`. Hold filen privat.
-4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de seks flows. Start med `sh factory/start.sh`. Hold terminalen åben.
-5. Opret din lokale ejerkonto på http://localhost:5678 og publicér Quiz 01–04 efter gennemgang. Aktivér 05 separat efter en forhåndsvisning. Vent med 06 til Neo4j er konfigureret. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
+4. Gennemgå workflow-JSON og kør `sh factory/import.sh`. Det stopper projektets n8n og importerer de syv flows. Start med `sh factory/start.sh`. Hold terminalen åben.
+5. Opret din lokale ejerkonto på http://localhost:5678 og publicér Quiz 01–04 efter gennemgang. Aktivér 05 separat efter en forhåndsvisning. Vent med 06 til Neo4j er konfigureret. Aktivér kun 07 via afsnittet om MCP. Test manuelt før publicering. Ved ændringer redigeres JS-filerne i factory, derefter køres `python3 factory/generate.py` og `node factory/test.cjs`. Gennemgå diff og importér på ny efter review.
 
 ## Fra idé til kode
 
@@ -139,3 +140,13 @@ Grafen forbinder opgaver gennem filer med `(t:Task)-[:CHANGED]->(f:File)<-[:CHAN
 2. Gem den automatisk genererede nøgle i `.runtime/quizfabrik.memory` privat sammen med databasen. Genskab ikke nøglen ved genstart. Kun betroede workflows må få adgang til miljøet. Brug `sh factory/memory.sh` som erstatning for `docker compose` ved drift med hukommelse.
 3. Importér og kør 06 manuelt, og kontrollér numre og filer. Importér først derefter den nye 01. Publicér begge efter gennemgang, og behold kun én aktiv 01. Manuel kørsel af 01 kan ændre GitHub.
 4. Test med `node factory/test_memory.cjs`. Kør `python3 factory/demo_memory.py` for at generere en separat, skrivebeskyttet n8n-demo i `.runtime/checks/recall.json`. Den bruger en fiktiv idé om point uden GitHub-adgang og kræver en fyldt graf. Kontrollér både history og prompten, før du vurderer AI-svaret.
+
+## 07 MCP – valgfrit opslag under kodning
+
+[Quiz07](workflows/07_MCP.json) forbinder MCP Server Trigger med ét værktøj, `search_past_tasks`. Mens 01 bruger vektorer automatisk før godkendelse, kan agenten her slå et ord op i titlerne på tidligere flettede opgaver under kodning.
+
+1. Aktivér 06 og kontrollér, at der er gemte opgaver. Kør én gang fra projektroden med den lokale n8n i gang: `sh factory/install_mcp.sh`. Det installerer en separat Bearer-nøgle og publicerer 07. Hold `.runtime/quiz-mcp.key` privat. Genstart runneren efter kodeændringer, når den er ledig.
+2. Prøv uden at starte kodning eller ændre GitHub: `PYTHONPATH=factory python3 -c "from pathlib import Path; from quiz_mcp import search_past_tasks; print(search_past_tasks('point',Path('.runtime/quiz-mcp.key').read_text().strip()))"`.
+3. Hvis historik er nødvendig, skriv eksempelvis “Brug search_past_tasks med søgeordet point” i den opgave, du godkender. Uden værktøjsnavnet er der ingen ekstra modelkald. Med navnet vælger agenten i en første isoleret kørsel et søgeord eller at springe over. Ved fravalg, fejl eller ingen fund beder runneren om afklaring. Ellers får næste kørsel op til tre resultater. Begge deler tidsgrænsen på 30 minutter.
+
+Runneren er MCP-klient på den faste adresse `http://127.0.0.1:5678/mcp/quiz-memory`. Agenten får hverken netværk, nøgle eller mulighed for at vælge URL eller Cypher. Den faste forespørgsel læser kun nummer, titel og op til fire quizfilnavne pr. opgave. Den bruger n8n's eksisterende Neo4j-konto, som også bruges til lagring i 06. Skrivebegrænsningen ligger dermed i værktøjet. Historik ændrer ikke valget af filer. Kontrollér fund i den lokale joblog og gennemgå stadig rettelsen før merge.

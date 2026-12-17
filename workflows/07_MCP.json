@@ -1,0 +1,81 @@
+{
+  "id": "Quiz07",
+  "name": "Quiz · 07 MCP",
+  "active": false,
+  "nodes": [
+    {
+      "id": "feb4d177-eb3e-5cb6-857b-4b02ba71620b",
+      "name": "MCP Server Trigger",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "parameters": {
+        "path": "quiz-memory",
+        "authentication": "bearerAuth"
+      },
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "feb4d177-eb3e-5cb6-857b-4b02ba71620b",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "QuizMemoryBearer07",
+          "name": "Quiz MCP"
+        }
+      }
+    },
+    {
+      "id": "89b9f04c-cd4a-5126-9900-b9c6b5bf0651",
+      "name": "search_past_tasks",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "parameters": {
+        "toolDescription": "Find up to three merged quiz tasks by a Danish word in their title.",
+        "method": "POST",
+        "url": "http://neo4j:7474/db/neo4j/tx/commit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Basic ' + $env.MEMORY_AUTH }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {statements:[{statement:\"MATCH (t:Task) WHERE t.outcome='merged'\\nAND size(trim($term)) IN range(2,60) AND toLower(t.title) CONTAINS toLower(trim($term))\\nOPTIONAL MATCH (t)-[:CHANGED]->(f:File) WHERE f.path STARTS WITH 'quiz/'\\nRETURN t.number, left(t.title,100), collect(DISTINCT left(f.path,100))[..4]\\nORDER BY t.number DESC LIMIT 3\",parameters:{term:$fromAI('term','Danish title keyword','string')} }]} }}",
+        "options": {
+          "timeout": 5000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "position": [
+        220,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "search_past_tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP Server Trigger",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}

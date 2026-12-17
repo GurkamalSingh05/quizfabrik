@@ -86,3 +86,9 @@ Workflow 06 lagrede #1, #4, #8, #10 og #12 med i alt 18 relationer til filer. Ve
 Ved første opslag rangerede #1 (0,814) over #12 (0,808). Med en bonus på 0,08 pr. fælles ord på mindst fire tegn mellem tidligere titel og ny titel/beskrivelse blev rækkefølgen #12, #10, #4. Det er en justering på ét eksempel. En test på uafhængige idéer mangler.
 
 Qwen3 returnerede blandt andet “Poengtallet skal være et decimaltal med to decimaler” og “Hvis spilleren har svaret på alle fem spørgsmål, skal der vises en knap til at starte ny quiz”. Begge var tilføjelser uden grundlag i idéen. Formatkontrollen accepterede svaret. Forsøget dokumenterer derfor både et relevant opslag og en begrænsning ved specifikationen.
+
+### Separat MCP-test · 17. december 2026
+
+En isoleret prøve med en midlertidig quizfil og den lokale 07-server indgår ikke i de fem quizopgaver. En forkert nøgle gav HTTP 403. Et ukendt ord gav ingen fund. Agenten valgte ordet `point` og runnerens MCP-opslag fandt #12 med `quiz/quiz.js` og `quiz/quiz.test.js`. En kontrol af modelinput viste opgavenummer og testfil, uden Bearer-nøglen.
+
+Modellen gengav ikke nummeret, selv om det var med i input. Under udviklingen sprang den også et opslag over og foreslog ugyldig kode i en testfil. Derfor kræver runneren et fund før kodning, når opgaven nævner `search_past_tasks`. Loggen viser fundne numre. Et fund beviser ikke, at modellen forstår historikken. Ingen ændring blev sendt til GitHub i forsøget.
